@@ -1,0 +1,28 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAllowedUser() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && (request.auth.token.email.matches('.*@vitstudent[.]ac[.]in$')
+            || request.auth.token.email == 'play-reviewer@uniunion.app');
+    }
+
+    // ReFind (lost & found) photos: lost_found/{uid}/{postId}/{file}
+    match /lost_found/{uid}/{postId}/{file} {
+      allow read: if isAllowedUser();
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && isAllowedUser()
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Everything else is denied.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

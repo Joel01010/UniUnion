@@ -33,7 +33,12 @@ class _ReFindScreenState extends ConsumerState<ReFindScreen> with SingleTickerPr
   
   Future<void> _handleReFindAI() async {
     // 1. Pick Image
-    final XFile? photo = await _picker.pickImage(source: ImageSource.camera);
+    // Compressed and resized to keep Storage uploads small (rules cap 5 MB).
+    final XFile? photo = await _picker.pickImage(
+      source: ImageSource.camera,
+      imageQuality: 70,
+      maxWidth: 1600,
+    );
     if (photo == null) return;
     
     // 2. Show Loading
@@ -129,11 +134,35 @@ class _ReFindScreenState extends ConsumerState<ReFindScreen> with SingleTickerPr
         final post = posts[index];
         return Card(
           child: ListTile(
-            leading: post.imageUrls.isNotEmpty 
+            // remoteImageUrls skips old local file paths saved by earlier builds.
+            leading: post.remoteImageUrls.isNotEmpty
                 ? ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: Image.network(post.imageUrls.first, width: 50, height: 50, fit: BoxFit.cover,
-                        errorBuilder: (c,e,s) => const Icon(Icons.broken_image))
+                    child: Image.network(
+                      post.remoteImageUrls.first,
+                      width: 50,
+                      height: 50,
+                      cacheWidth: 150,
+                      fit: BoxFit.cover,
+                      loadingBuilder: (c, child, progress) => progress == null
+                          ? child
+                          : const SizedBox(
+                              width: 50,
+                              height: 50,
+                              child: Center(
+                                child: SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                ),
+                              ),
+                            ),
+                      errorBuilder: (c, e, s) => const SizedBox(
+                        width: 50,
+                        height: 50,
+                        child: Icon(Icons.broken_image),
+                      ),
+                    ),
                   )
                 : const Icon(Icons.image_not_supported),
             title: Text(post.title),

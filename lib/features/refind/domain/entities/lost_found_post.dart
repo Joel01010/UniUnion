@@ -35,6 +35,29 @@ class LostFoundPost {
     required this.createdAt,
   });
 
+  LostFoundPost copyWith({List<String>? imageUrls, PostStatus? status}) {
+    return LostFoundPost(
+      id: id,
+      authorId: authorId,
+      type: type,
+      title: title,
+      description: description,
+      category: category,
+      tags: tags,
+      locationText: locationText,
+      geo: geo,
+      imageUrls: imageUrls ?? this.imageUrls,
+      status: status ?? this.status,
+      dateTime: dateTime,
+      createdAt: createdAt,
+    );
+  }
+
+  /// Image URLs other users can load. Old posts may contain local file paths
+  /// from the poster's phone; those are dropped.
+  List<String> get remoteImageUrls =>
+      imageUrls.where((u) => u.startsWith('http')).toList();
+
   Map<String, dynamic> toMap() {
     return {
       'id': id,
@@ -66,8 +89,8 @@ class LostFoundPost {
       geo: map['geo'] as GeoPoint?,
       imageUrls: List<String>.from(map['imageUrls'] ?? []),
       status: PostStatus.values.firstWhere((e) => e.name == map['status'], orElse: () => PostStatus.open),
-      dateTime: (map['dateTime'] as Timestamp).toDate(),
-      createdAt: (map['createdAt'] as Timestamp).toDate(),
+      dateTime: (map['dateTime'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
     );
   }
 }

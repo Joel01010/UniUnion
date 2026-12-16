@@ -3,7 +3,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:uuid/uuid.dart';
 import '../data/repositories/refind_repository.dart';
 import '../domain/entities/lost_found_post.dart';
 import '../../auth/presentation/providers/auth_provider.dart';
@@ -29,6 +28,7 @@ class _CreateLostFoundScreenState extends ConsumerState<CreateLostFoundScreen> {
   
   String? _imagePath;
   bool _isLoading = false;
+  double? _uploadProgress; // 0..1 while a photo uploads
   bool _isLoadingLocation = false;
   double? _latitude;
   double? _longitude;
@@ -95,16 +95,29 @@ class _CreateLostFoundScreenState extends ConsumerState<CreateLostFoundScreen> {
   }
 
   Future<void> _submit() async {
+    if (_isLoading) return;
     if (!_formKey.currentState!.validate()) return;
     
     final user = ref.read(authServiceProvider).currentUser;
-    if (user == null) return;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please sign in again to post a report.')),
+      );
+      return;
+    }
 
-    setState(() => _isLoading = true);
+    final hasImage = _imagePath != null;
+    setState(() {
+      _isLoading = true;
+      _uploadProgress = hasImage ? 0 : null;
+    });
 
     try {
+      final repo = ref.read(reFindRepositoryProvider);
+      final now = DateTime.now();
+      // Generate the id first so the Storage folder and doc id match.
       final post = LostFoundPost(
-        id: const Uuid().v4(),
+        id: repo.newPostId(),
         authorId: user.uid,
         type: _type,
         title: _titleController.text.trim(),
@@ -115,28 +128,51 @@ class _CreateLostFoundScreenState extends ConsumerState<CreateLostFoundScreen> {
         geo: _latitude != null && _longitude != null 
             ? GeoPoint(_latitude!, _longitude!) 
             : null,
-        imageUrls: _imagePath != null ? [_imagePath!] : [],
         status: PostStatus.open,
-        dateTime: DateTime.now(),
-        createdAt: DateTime.now(),
+        dateTime: now,
+        createdAt: now,
       );
 
-      await ref.read(reFindRepositoryProvider).createPost(post);
+      if (hasImage) {
+        await repo.createPostWithImages(
+          post,
+          [File(_imagePath!)],
+          onProgress: (p) {
+            if (mounted) setState(() => _uploadProgress = p);
+          },
+        );
+      } else {
+        await repo.createPost(post);
+      }
       
       if (mounted) {
+        final messenger = ScaffoldMessenger.of(context);
         context.pop();
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           const SnackBar(content: Text('Report posted!')),
+        );
+      }
+    } on ReFindUploadException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Report not posted. ${e.message}')),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
+          const SnackBar(
+            content: Text("Couldn't post your report. Check your connection and try again."),
+          ),
         );
       }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _uploadProgress = null;
+        });
+      }
     }
   }
 
@@ -228,15 +264,42 @@ class _CreateLostFoundScreenState extends ConsumerState<CreateLostFoundScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: primaryRed,
                   foregroundColor: Colors.white,
+                  disabledBackgroundColor: primaryRed.withValues(alpha: 0.6),
+                  disabledForegroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                child: _isLoading 
-                    ? const CircularProgressIndicator(color: Colors.white)
+                child: _isLoading
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2.5,
+                              value: _uploadProgress,
+                            ),
+                          ),
+                          if (_uploadProgress != null) ...[
+                            const SizedBox(width: 12),
+                            Text(
+                              _uploadProgress! < 1
+                                  ? 'Uploading photo ${(_uploadProgress! * 100).round()}%'
+                                  : 'Posting...',
+                            ),
+                          ],
+                        ],
+                      )
                     : const Text('Submit Report', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               ),
             ),
+            if (_uploadProgress != null) ...[
+              const SizedBox(height: 12),
+              LinearProgressIndicator(value: _uploadProgress),
+            ],
           ],
         ),
       ),
