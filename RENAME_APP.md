@@ -1,21 +1,29 @@
-# Renaming the App
+# App ID
 
-The current working title is **VIT Chennai Student Utility**. To rename the app suitable for the store (e.g., "VITC Connect", "ReFind VITC"), follow these steps:
+The Android application ID is **`com.uniunion`** (`android/app/build.gradle.kts`,
+`namespace` and `applicationId`; `MainActivity` lives in `com.uniunion`).
+Google Play never allows this ID to change after the first upload.
 
-1.  **Rename Bundle ID & Package Name**:
-    Use the `change_app_package_name` package or manually update:
-    - `android/app/build.gradle`: `applicationId`
-    - `android/app/src/main/AndroidManifest.xml`: `package` attribute
-    - `ios/Runner.xcodeproj/project.pbxproj`: `PRODUCT_BUNDLE_IDENTIFIER`
+## Required before the next Android build
 
-2.  **Rename Display Name**:
-    - `android/app/src/main/AndroidManifest.xml`: `android:label`
-    - `ios/Runner/Info.plist`: `CFBundleDisplayName` and `CFBundleName`
-    - `web/index.html`: `<title>` tag
-    - `windows/runner/main.cpp`: Window title
+Firebase is still registered for the old ID
+(`com.vitchennai.vit_chennai_student_utility`). Until the steps below are done,
+the Android build fails with "No matching client found for package name
+'com.uniunion'".
 
-3.  **Update Launcher Icon**:
-    Use `flutter_launcher_icons` to generate new icons matching the new branding.
+1. Firebase Console → Project settings → **Add app** → Android, package name
+   `com.uniunion`. Add the SHA-1 and SHA-256 fingerprints of your upload key
+   (and later of the Play app-signing key) so Google Sign-In and App Check work.
+2. Download the new `google-services.json` into `android/app/`, replacing the old one.
+3. Run `flutterfire configure` (choose Android) so `lib/firebase_options.dart`
+   gets the new Android `appId`.
+4. If Google Sign-In uses an OAuth client restricted to the old package, update
+   or recreate it in Google Cloud Console → APIs & Services → Credentials.
+5. Once nothing uses it, remove the old Android app from the Firebase project.
 
-4.  **Firebase Project**:
-    If you have already set up Firebase, you may need to add new apps with the new Bundle ID/Package Name to the Firebase project and download updated `google-services.json` / `GoogleService-Info.plist`.
+## Not changed
+
+- The Dart package name in `pubspec.yaml` (`vit_chennai_student_utility`) is
+  internal and never shown to users; renaming it would touch every import.
+- The iOS bundle ID is still `com.vitchennai.vitChennaiStudentUtility`. Change
+  it in Xcode and register it in Firebase before an App Store release.

@@ -1,4 +1,4 @@
-package com.vitchennai.vit_chennai_student_utility
+package com.uniunion
 
 import io.flutter.embedding.android.FlutterActivity
 
