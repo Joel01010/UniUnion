@@ -22,6 +22,18 @@ class ChatRepository {
     });
   }
 
+  /// A single chat room (null if it does not exist or is not readable).
+  Stream<ChatRoom?> getRoom(String roomId) {
+    if (useMockData) {
+      final rooms = _getMockChatRooms().where((r) => r.id == roomId);
+      return Stream.value(rooms.isEmpty ? null : rooms.first);
+    }
+    return _firestore!.collection('chats').doc(roomId).snapshots().map((doc) {
+      final data = doc.data();
+      return data == null ? null : ChatRoom.fromMap(data, doc.id);
+    });
+  }
+
   Stream<List<ChatMessage>> getMessages(String roomId) {
     if (useMockData) {
       return Stream.value(_getMockMessages());
@@ -35,8 +47,8 @@ class ChatRepository {
   }
 
   Future<void> sendMessage(String roomId, String senderId, String text) async {
-    if (useMockData) return;
-    final firestore = _firestore!;
+    final firestore = _firestore;
+    if (useMockData || firestore == null) return;
     final batch = firestore.batch();
     final roomRef = firestore.collection('chats').doc(roomId);
     final messageRef = roomRef.collection('messages').doc();
@@ -90,9 +102,9 @@ class ChatRepository {
       ChatRoom(
         id: 'chat2',
         participants: ['user1', 'user3'],
-        listingId: 'mock2',
-        listingTitle: 'Need Rs. 200 for lunch',
-        lastMessage: 'Sent via UPI!',
+        listingId: 'mock3',
+        listingTitle: 'USB-C Charger',
+        lastMessage: 'Returned it at the library desk, thanks!',
         updatedAt: now.subtract(const Duration(hours: 1)),
         unreadCount: 0,
       ),
@@ -114,6 +126,10 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
 
 final myChatsProvider = StreamProvider.family<List<ChatRoom>, String>((ref, userId) {
   return ref.watch(chatRepositoryProvider).getChatRooms(userId);
+});
+
+final chatRoomProvider = StreamProvider.family<ChatRoom?, String>((ref, roomId) {
+  return ref.watch(chatRepositoryProvider).getRoom(roomId);
 });
 
 final csvMessagesProvider = StreamProvider.family<List<ChatMessage>, String>((ref, roomId) {

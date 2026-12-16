@@ -25,7 +25,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       _buildPage(
         context,
         title: 'LendLink',
-        description: 'Borrow or lend small items and cash safely within campus.',
+        description: 'Borrow or lend small items like calculators, chargers and books safely within campus.',
         icon: Icons.handshake,
       ),
       _buildPage(

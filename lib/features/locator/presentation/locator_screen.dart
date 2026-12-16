@@ -5,6 +5,9 @@ import 'package:intl/intl.dart';
 import '../data/repositories/locator_repository.dart';
 import '../domain/entities/class_post.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
+import '../../moderation/domain/report_target_type.dart';
+import '../../moderation/presentation/providers/moderation_providers.dart';
+import '../../moderation/presentation/widgets/content_actions_menu.dart';
 
 class LocatorScreen extends ConsumerWidget {
   const LocatorScreen({super.key});
@@ -12,6 +15,7 @@ class LocatorScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final postsAsync = ref.watch(locatorFeedProvider);
+    final blocked = ref.watch(blockedUserIdSetProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -24,7 +28,9 @@ class LocatorScreen extends ConsumerWidget {
         ],
       ),
       body: postsAsync.when(
-        data: (posts) {
+        data: (allPosts) {
+          final posts =
+              allPosts.where((p) => !blocked.contains(p.authorId)).toList();
           if (posts.isEmpty) {
             return const EmptyStateWidget(
               message: 'No empty rooms reported nearby',
@@ -102,11 +108,13 @@ class _ClassPostCard extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text(
-                  post.roomNumber,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                Expanded(
+                  child: Text(
+                    post.roomNumber,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                const Spacer(),
                 Row(
                   children: [
                     const Icon(Icons.access_time, size: 16, color: Colors.grey),
@@ -119,6 +127,12 @@ class _ClassPostCard extends ConsumerWidget {
                       ),
                     ),
                   ],
+                ),
+                ContentActionsMenu(
+                  targetType: ReportTargetType.emptyClassPost,
+                  targetId: post.id,
+                  ownerId: post.authorId,
+                  reportTitle: 'Report room post',
                 ),
               ],
             ),

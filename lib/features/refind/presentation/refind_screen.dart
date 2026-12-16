@@ -7,6 +7,9 @@ import '../data/repositories/refind_repository.dart';
 import '../domain/entities/lost_found_post.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import 'refind_ai_service.dart';
+import '../../moderation/domain/report_target_type.dart';
+import '../../moderation/presentation/providers/moderation_providers.dart';
+import '../../moderation/presentation/widgets/content_actions_menu.dart';
 
 class ReFindScreen extends ConsumerStatefulWidget {
   const ReFindScreen({super.key});
@@ -83,7 +86,10 @@ class _ReFindScreenState extends ConsumerState<ReFindScreen> with SingleTickerPr
         ),
       ),
       body: postsAsync.when(
-        data: (posts) {
+        data: (allPosts) {
+          // Hide posts from blocked users.
+          final blocked = ref.watch(blockedUserIdSetProvider);
+          final posts = allPosts.where((p) => !blocked.contains(p.authorId)).toList();
           final lostPosts = posts.where((p) => p.type == PostType.lost).toList();
           final foundPosts = posts.where((p) => p.type == PostType.found).toList();
 
@@ -167,9 +173,20 @@ class _ReFindScreenState extends ConsumerState<ReFindScreen> with SingleTickerPr
                 : const Icon(Icons.image_not_supported),
             title: Text(post.title),
             subtitle: Text(post.description, maxLines: 2, overflow: TextOverflow.ellipsis),
-            trailing: post.status == PostStatus.resolved 
-                ? const Chip(label: Text('Resolved', style: TextStyle(fontSize: 10))) 
-                : null,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (post.status == PostStatus.resolved)
+                  const Chip(label: Text('Resolved', style: TextStyle(fontSize: 10))),
+                ContentActionsMenu(
+                  targetType: ReportTargetType.lostFoundPost,
+                  targetId: post.id,
+                  ownerId: post.authorId,
+                  reportTitle: 'Report post',
+                  onDelete: () => ref.read(reFindRepositoryProvider).deletePost(post),
+                ),
+              ],
+            ),
           ),
         );
       },

@@ -1,8 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-enum ListingType { item, money }
+/// Only physical items can be lent. [unsupported] marks legacy documents
+/// (for example old peer-to-peer cash requests with type 'money') that must
+/// never be shown; feeds filter them out via [Listing.isSupported].
+enum ListingType { item, unsupported }
 enum ListingStatus { active, paused, closed }
-enum ListingCategory { electronics, stationery, clothing, accessories, books, money, other }
+enum ListingCategory { electronics, stationery, clothing, accessories, books, other }
 
 class Listing {
   final String id;
@@ -11,7 +14,6 @@ class Listing {
   final String title;
   final String description;
   final ListingCategory category;
-  final double? amount; // For money
   final double? deposit;
   final DateTime? dueDate;
   final String locationArea;
@@ -27,7 +29,6 @@ class Listing {
     required this.title,
     required this.description,
     required this.category,
-    this.amount,
     this.deposit,
     this.dueDate,
     required this.locationArea,
@@ -45,7 +46,6 @@ class Listing {
       'title': title,
       'description': description,
       'category': category.name,
-      'amount': amount,
       'deposit': deposit,
       'dueDate': dueDate != null ? Timestamp.fromDate(dueDate!) : null,
       'locationArea': locationArea,
@@ -56,22 +56,37 @@ class Listing {
     };
   }
 
+  /// False for legacy or unknown listing kinds (e.g. cash requests).
+  bool get isSupported => type == ListingType.item;
+
+  static ListingType _parseType(Map<String, dynamic> map) {
+    final rawType = map['type'];
+    // Legacy cash-lending documents: type 'money' or category 'money'.
+    if (map['category'] == 'money') return ListingType.unsupported;
+    if (rawType == null || rawType == ListingType.item.name) return ListingType.item;
+    return ListingType.unsupported;
+  }
+
+  static DateTime _parseDate(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    return DateTime.fromMillisecondsSinceEpoch(0);
+  }
+
   factory Listing.fromMap(Map<String, dynamic> map, String docId) {
     return Listing(
       id: docId,
       ownerId: map['ownerId'] ?? '',
-      type: ListingType.values.firstWhere((e) => e.name == map['type'], orElse: () => ListingType.item),
+      type: _parseType(map),
       title: map['title'] ?? '',
       description: map['description'] ?? '',
       category: ListingCategory.values.firstWhere((e) => e.name == map['category'], orElse: () => ListingCategory.other),
-      amount: (map['amount'] as num?)?.toDouble(),
       deposit: (map['deposit'] as num?)?.toDouble(),
       dueDate: (map['dueDate'] as Timestamp?)?.toDate(),
       locationArea: map['locationArea'] ?? '',
       imageUrls: List<String>.from(map['imageUrls'] ?? []),
       status: ListingStatus.values.firstWhere((e) => e.name == map['status'], orElse: () => ListingStatus.active),
-      createdAt: (map['createdAt'] as Timestamp).toDate(),
-      updatedAt: (map['updatedAt'] as Timestamp).toDate(),
+      createdAt: _parseDate(map['createdAt']),
+      updatedAt: _parseDate(map['updatedAt'] ?? map['createdAt']),
     );
   }
 }

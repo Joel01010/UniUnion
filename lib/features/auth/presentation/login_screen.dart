@@ -1,6 +1,10 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../core/config/app_config.dart';
 import 'providers/auth_provider.dart';
+import 'providers/terms_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -20,14 +24,42 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   bool _isLogin = true;
 
+  late final TapGestureRecognizer _termsTap;
+  late final TapGestureRecognizer _privacyTap;
+
+  @override
+  void initState() {
+    super.initState();
+    _termsTap = TapGestureRecognizer()..onTap = () => _openUrl(AppConfig.termsOfUseUrl);
+    _privacyTap = TapGestureRecognizer()..onTap = () => _openUrl(AppConfig.privacyPolicyUrl);
+  }
+
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _termsTap.dispose();
+    _privacyTap.dispose();
     super.dispose();
   }
 
+  Future<void> _openUrl(String url) async {
+    final messenger = ScaffoldMessenger.of(context);
+    var opened = false;
+    try {
+      opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened) {
+      messenger.showSnackBar(SnackBar(content: Text('Could not open $url')));
+    }
+  }
+
+  bool get _termsAccepted => ref.read(termsAcceptedProvider);
+
   Future<void> _handleEmailAuth() async {
+    if (!_termsAccepted) return;
     if (!_formKey.currentState!.validate()) return;
     
     setState(() {
@@ -62,6 +94,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _handleGoogleSignIn() async {
+    if (!_termsAccepted) return;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -89,6 +122,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     const surfaceColor = Color(0xFF2C2C2C);
     const primaryColor = Color(0xFFEF2D2D);
     const onPrimaryColor = Colors.white;
+    final termsAccepted = ref.watch(termsAcceptedProvider);
     
     return Scaffold(
       backgroundColor: backgroundColor, 
@@ -130,7 +164,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
                       letterSpacing: 1.5,
-                      color: Colors.white.withOpacity(0.5),
+                      color: Colors.white.withValues(alpha: 0.5),
                     ),
                   ),
                   const SizedBox(height: 60),
@@ -141,10 +175,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     style: const TextStyle(color: Colors.white),
                     decoration: InputDecoration(
                       labelText: 'VIT Email',
-                      labelStyle: TextStyle(color: Colors.white.withOpacity(0.6)),
-                      hintText: 'user@vitstudent.ac.in',
-                      hintStyle: TextStyle(color: Colors.white.withOpacity(0.3)),
-                      prefixIcon: Icon(Icons.email_outlined, color: Colors.white.withOpacity(0.6)),
+                      labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
+                      hintText: 'user@${AppConfig.allowedEmailDomain}',
+                      hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.3)),
+                      prefixIcon: Icon(Icons.email_outlined, color: Colors.white.withValues(alpha: 0.6)),
                       filled: true,
                       fillColor: surfaceColor,
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
@@ -156,8 +190,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     textInputAction: TextInputAction.next,
                     validator: (value) {
                       if (value == null || value.isEmpty) return 'Email is required';
-                      if (!value.trim().toLowerCase().endsWith('@vitstudent.ac.in')) {
-                        return 'Use your VIT email (@vitstudent.ac.in)';
+                      if (!AppConfig.isAllowedEmail(value)) {
+                        return 'Use your VIT email (@${AppConfig.allowedEmailDomain})';
                       }
                       return null;
                     },
@@ -170,8 +204,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     style: const TextStyle(color: Colors.white),
                     decoration: InputDecoration(
                       labelText: 'Password',
-                      labelStyle: TextStyle(color: Colors.white.withOpacity(0.6)),
-                      prefixIcon: Icon(Icons.lock_outline, color: Colors.white.withOpacity(0.6)),
+                      labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
+                      prefixIcon: Icon(Icons.lock_outline, color: Colors.white.withValues(alpha: 0.6)),
                       filled: true,
                       fillColor: surfaceColor,
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
@@ -189,7 +223,46 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       return null;
                     },
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 16),
+
+                  // Terms acceptance (required before any sign-in)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Checkbox(
+                        value: termsAccepted,
+                        onChanged: _isLoading
+                            ? null
+                            : (v) => ref.read(termsAcceptedProvider.notifier).setAccepted(v ?? false),
+                        activeColor: primaryColor,
+                        checkColor: Colors.white,
+                        side: BorderSide(color: Colors.white.withValues(alpha: 0.6), width: 1.5),
+                      ),
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 13, height: 1.4),
+                            children: [
+                              const TextSpan(text: 'I agree to the '),
+                              TextSpan(
+                                text: 'Terms of Use',
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, decoration: TextDecoration.underline),
+                                recognizer: _termsTap,
+                              ),
+                              const TextSpan(text: ' and '),
+                              TextSpan(
+                                text: 'Privacy Policy',
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, decoration: TextDecoration.underline),
+                                recognizer: _privacyTap,
+                              ),
+                              const TextSpan(text: '. No harassment, spam or illegal content is allowed.'),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
 
                   if (_isLoading)
                     const CircularProgressIndicator(color: primaryColor)
@@ -198,10 +271,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
-                        onPressed: _handleEmailAuth,
+                        onPressed: termsAccepted ? _handleEmailAuth : null,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: primaryColor,
                           foregroundColor: onPrimaryColor,
+                          disabledBackgroundColor: primaryColor.withValues(alpha: 0.3),
+                          disabledForegroundColor: Colors.white.withValues(alpha: 0.5),
                           padding: const EdgeInsets.symmetric(vertical: 18),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)), // Pill shape
                           elevation: 0,
@@ -218,13 +293,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
-                        onPressed: _handleGoogleSignIn,
+                        onPressed: termsAccepted ? _handleGoogleSignIn : null,
                         icon: const Icon(Icons.g_mobiledata, size: 28),
                         label: const Text('Continue with Google'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.white,
+                          disabledForegroundColor: Colors.white.withValues(alpha: 0.35),
                           padding: const EdgeInsets.symmetric(vertical: 18),
-                          side: BorderSide(color: Colors.white.withOpacity(0.2)),
+                          side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
                         ),
                       ),
@@ -236,7 +312,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: primaryColor.withOpacity(0.1),
+                        color: primaryColor.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
@@ -260,7 +336,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     },
                     child: RichText(
                       text: TextSpan(
-                        style: TextStyle(color: Colors.white.withOpacity(0.6)),
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
                         children: [
                           TextSpan(text: _isLogin ? "Don't have an account? " : "Already have an account? "),
                           TextSpan(

@@ -1,6 +1,6 @@
 # UniUnion
 
-A **student-first** campus companion for VIT Chennai that makes everyday life easier: borrow or lend small essentials or money, quickly share and discover empty classroom locations, and report or reclaim lost items through a simple lost-and-found feed.
+A **student-first** campus companion for VIT Chennai that makes everyday life easier: borrow or lend small essentials, quickly share and discover empty classroom locations, and report or reclaim lost items through a simple lost-and-found feed.
 
 Built with Flutter, Riverpod, go_router and Firebase (Auth, Firestore, Storage, App Check), plus on-device ML Kit for text recognition and image labeling.
 

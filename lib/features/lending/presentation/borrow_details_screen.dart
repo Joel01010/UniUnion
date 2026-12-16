@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../domain/entities/listing.dart';
 import '../../../core/services/location_service.dart';
+import '../../moderation/domain/report_target_type.dart';
+import '../../moderation/presentation/widgets/content_actions_menu.dart';
 
 class BorrowDetailsScreen extends ConsumerStatefulWidget {
   final Listing listing;
@@ -77,9 +79,16 @@ class _BorrowDetailsScreenState extends ConsumerState<BorrowDetailsScreen> {
         ),
         centerTitle: true,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.more_horiz, color: Colors.black),
-            onPressed: () {},
+          ContentActionsMenu(
+            targetType: ReportTargetType.listing,
+            targetId: listing.id,
+            ownerId: listing.ownerId,
+            icon: Icons.more_horiz,
+            iconColor: Colors.black,
+            reportTitle: 'Report listing',
+            onBlocked: () {
+              if (mounted) context.pop();
+            },
           ),
         ],
       ),

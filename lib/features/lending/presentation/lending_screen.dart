@@ -4,6 +4,9 @@ import 'package:go_router/go_router.dart';
 import '../data/repositories/lending_repository.dart';
 import '../domain/entities/listing.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
+import '../../moderation/domain/report_target_type.dart';
+import '../../moderation/presentation/providers/moderation_providers.dart';
+import '../../moderation/presentation/widgets/content_actions_menu.dart';
 
 class LendingScreen extends ConsumerStatefulWidget {
   const LendingScreen({super.key});
@@ -14,13 +17,13 @@ class LendingScreen extends ConsumerStatefulWidget {
 
 class _LendingScreenState extends ConsumerState<LendingScreen> {
   // Filter state
-  ListingType? _selectedType;
   String _activeFilter = 'all'; // 'all', 'nearby', 'urgent'
   // ListingCategory? _selectedCategory;
 
   @override
   Widget build(BuildContext context) {
     final listingsAsync = ref.watch(listingsFeedProvider);
+    final blocked = ref.watch(blockedUserIdSetProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -122,7 +125,8 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
               child: listingsAsync.when(
                 data: (listings) {
                   final filteredListings = listings.where((l) {
-                    if (_selectedType != null && l.type != _selectedType) return false;
+                    if (!l.isSupported) return false; // legacy cash requests
+                    if (blocked.contains(l.ownerId)) return false;
                     return true;
                   }).toList();
 
@@ -178,7 +182,7 @@ class _FilterPill extends StatelessWidget {
           borderRadius: BorderRadius.circular(24),
           boxShadow: isSelected ? [
             BoxShadow(
-              color: const Color(0xFFEF2D2D).withOpacity(0.3),
+              color: const Color(0xFFEF2D2D).withValues(alpha: 0.3),
               blurRadius: 8,
               offset: const Offset(0, 4),
             )
@@ -221,7 +225,7 @@ class _ListingCard extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.1),
+            color: Colors.black.withValues(alpha: 0.1),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -233,18 +237,33 @@ class _ListingCard extends StatelessWidget {
           // For now, we use gradient. If we had images:
           // Positioned.fill(child: Image.network(imageUrl, fit: BoxFit.cover)),
           
+          // Report / block menu
+          Positioned(
+            top: 4,
+            right: 4,
+            child: ContentActionsMenu(
+              targetType: ReportTargetType.listing,
+              targetId: listing.id,
+              ownerId: listing.ownerId,
+              iconColor: Colors.white,
+              reportTitle: 'Report listing',
+            ),
+          ),
+
           // Badge
           Positioned(
             top: 16,
-            right: 16,
+            left: 20,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.6),
+                color: Colors.black.withValues(alpha: 0.6),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
-                listing.type == ListingType.money ? 'URGENT' : 'ESSENTIALS',
+                listing.category == ListingCategory.other
+                    ? 'ESSENTIALS'
+                    : listing.category.name.toUpperCase(),
                 style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
               ),
             ),
@@ -271,7 +290,7 @@ class _ListingCard extends StatelessWidget {
                 Text(
                   listing.locationArea,
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.7),
+                    color: Colors.white.withValues(alpha: 0.7),
                     fontSize: 14,
                   ),
                 ),

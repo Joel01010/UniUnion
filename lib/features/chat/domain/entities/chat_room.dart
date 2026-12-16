@@ -19,6 +19,11 @@ class ChatRoom {
     this.unreadCount = 0,
   });
 
+  /// The participant who is not [myUid] ('' if there is none).
+  String otherParticipant(String myUid) {
+    return participants.firstWhere((id) => id != myUid, orElse: () => '');
+  }
+
   factory ChatRoom.fromMap(Map<String, dynamic> map, String docId) {
     return ChatRoom(
       id: docId,
@@ -26,7 +31,8 @@ class ChatRoom {
       listingId: map['listingId'] ?? '',
       listingTitle: map['listingTitle'] ?? 'Listing',
       lastMessage: map['lastMessage'] ?? '',
-      updatedAt: (map['updatedAt'] as Timestamp).toDate(),
+      // Pending server timestamps are null in local snapshots.
+      updatedAt: (map['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       unreadCount: map['unreadCount'] ?? 0,
     );
   }
@@ -58,7 +64,7 @@ class ChatMessage {
       id: docId,
       senderId: map['senderId'] ?? '',
       text: map['text'] ?? '',
-      createdAt: (map['createdAt'] as Timestamp).toDate(),
+      createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
     );
   }
 }

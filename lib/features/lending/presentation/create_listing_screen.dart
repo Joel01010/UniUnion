@@ -53,7 +53,6 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
         title: _titleController.text.trim(),
         description: fullDescription.trim(),
         category: ListingCategory.other,
-        amount: null, // Money requests disabled in this UI flow for now matches "Borrow" request
         locationArea: _locationController.text.trim(),
         status: ListingStatus.active,
         createdAt: DateTime.now(),

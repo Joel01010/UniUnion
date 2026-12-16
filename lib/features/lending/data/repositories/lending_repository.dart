@@ -33,9 +33,11 @@ class LendingRepository {
         .orderBy('createdAt', descending: true)
         .snapshots()
         .map((snapshot) {
-      return snapshot.docs.map((doc) {
-        return Listing.fromMap(doc.data(), doc.id);
-      }).toList();
+      return snapshot.docs
+          .map((doc) => Listing.fromMap(doc.data(), doc.id))
+          // Hide legacy cash requests and any other unsupported listing kind.
+          .where((listing) => listing.isSupported)
+          .toList();
     });
   }
 
@@ -57,15 +59,14 @@ class LendingRepository {
       Listing(
         id: 'mock2',
         ownerId: 'user2',
-        type: ListingType.money,
-        title: 'Need Rs. 200 for lunch',
-        description: 'Will return by 5pm today. UPI preferred.',
-        category: ListingCategory.money,
+        type: ListingType.item,
+        title: 'Lab Coat (Size M)',
+        description: 'Need it for chemistry lab at 2pm, will return by 5pm.',
+        category: ListingCategory.clothing,
         locationArea: 'Main Canteen',
         status: ListingStatus.active,
         createdAt: now.subtract(const Duration(hours: 2)),
         updatedAt: now.subtract(const Duration(hours: 2)),
-        amount: 200,
       ),
       Listing(
         id: 'mock3',

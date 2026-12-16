@@ -5,6 +5,7 @@ import 'package:vit_chennai_student_utility/features/auth/presentation/providers
 import '../data/repositories/chat_repository.dart';
 // import '../domain/entities/chat_room.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
+import '../../moderation/presentation/providers/moderation_providers.dart';
 
 class ChatListScreen extends ConsumerWidget {
   const ChatListScreen({super.key});
@@ -15,11 +16,16 @@ class ChatListScreen extends ConsumerWidget {
     if (user == null) return const Scaffold(body: Center(child: Text('Please login')));
 
     final chatsAsync = ref.watch(myChatsProvider(user.uid));
+    final blocked = ref.watch(blockedUserIdSetProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Messages')),
       body: chatsAsync.when(
-        data: (chats) {
+        data: (allChats) {
+          // Hide conversations with blocked users.
+          final chats = allChats
+              .where((c) => !blocked.contains(c.otherParticipant(user.uid)))
+              .toList();
           if (chats.isEmpty) {
             return const EmptyStateWidget(
               message: 'No messages yet', 
@@ -33,8 +39,9 @@ class ChatListScreen extends ConsumerWidget {
             separatorBuilder: (c, i) => const Divider(),
             itemBuilder: (context, index) {
               final chat = chats[index];
+              final other = chat.otherParticipant(user.uid);
               return ListTile(
-                leading: CircleAvatar(child: Text(chat.participants.firstWhere((id) => id != user.uid).substring(0, 1).toUpperCase())),
+                leading: CircleAvatar(child: Text(other.isEmpty ? '?' : other.substring(0, 1).toUpperCase())),
                 title: Text(chat.listingTitle),
                 subtitle: Text(chat.lastMessage, maxLines: 1, overflow: TextOverflow.ellipsis),
                 trailing: chat.unreadCount > 0 
