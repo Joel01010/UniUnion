@@ -10,6 +10,8 @@ import 'refind_ai_service.dart';
 import '../../moderation/domain/report_target_type.dart';
 import '../../moderation/presentation/providers/moderation_providers.dart';
 import '../../moderation/presentation/widgets/content_actions_menu.dart';
+import '../../chat/domain/entities/chat_room.dart';
+import '../../chat/presentation/start_chat.dart';
 
 class ReFindScreen extends ConsumerStatefulWidget {
   const ReFindScreen({super.key});
@@ -128,6 +130,24 @@ class _ReFindScreenState extends ConsumerState<ReFindScreen> with SingleTickerPr
     );
   }
 
+  Future<void> _showDetails(LostFoundPost post) async {
+    final wantsChat = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _PostDetailsSheet(post: post),
+    );
+    if (wantsChat != true || !mounted) return;
+    await openChatWithOwner(
+      context,
+      ref,
+      ownerUid: post.authorId,
+      contextType: ChatContextType.lostFoundPost,
+      contextId: post.id,
+      title: post.title,
+    );
+  }
+
   Widget _buildList(List<LostFoundPost> posts, String emptyMsg) {
     if (posts.isEmpty) {
       return EmptyStateWidget(message: emptyMsg, icon: Icons.saved_search);
@@ -173,6 +193,7 @@ class _ReFindScreenState extends ConsumerState<ReFindScreen> with SingleTickerPr
                 : const Icon(Icons.image_not_supported),
             title: Text(post.title),
             subtitle: Text(post.description, maxLines: 2, overflow: TextOverflow.ellipsis),
+            onTap: () => _showDetails(post),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -190,6 +211,63 @@ class _ReFindScreenState extends ConsumerState<ReFindScreen> with SingleTickerPr
           ),
         );
       },
+    );
+  }
+}
+
+/// Details of a lost-and-found post. Pops `true` when the user wants to
+/// message its author.
+class _PostDetailsSheet extends ConsumerWidget {
+  final LostFoundPost post;
+
+  const _PostDetailsSheet({required this.post});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    // A "lost" post is written by the owner; a "found" post by the finder.
+    final messageLabel = post.type == PostType.lost ? 'Message owner' : 'Message finder';
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(post.type == PostType.lost ? 'LOST' : 'FOUND',
+                style: theme.textTheme.labelMedium),
+            const SizedBox(height: 4),
+            Text(post.title, style: theme.textTheme.titleLarge),
+            if (post.locationText.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(Icons.location_on_outlined, size: 18),
+                  const SizedBox(width: 4),
+                  Expanded(child: Text(post.locationText)),
+                ],
+              ),
+            ],
+            if (post.description.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(post.description),
+            ],
+            if (canMessageOwner(ref, post.authorId)) ...[
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.chat_bubble_outline),
+                  label: Text(messageLabel),
+                  // The screen opens the chat once the sheet has closed.
+                  onPressed: () => Navigator.of(context).pop(true),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

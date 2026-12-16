@@ -126,6 +126,7 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
                 data: (listings) {
                   final filteredListings = listings.where((l) {
                     if (!l.isSupported) return false; // legacy cash requests
+                    if (l.status != ListingStatus.active) return false; // closed or paused
                     if (blocked.contains(l.ownerId)) return false;
                     return true;
                   }).toList();

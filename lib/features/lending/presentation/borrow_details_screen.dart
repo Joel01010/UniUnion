@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../data/repositories/lending_repository.dart';
 import '../domain/entities/listing.dart';
 import '../../../core/services/location_service.dart';
+import '../../auth/presentation/providers/auth_provider.dart';
+import '../../chat/domain/entities/chat_room.dart';
+import '../../chat/presentation/start_chat.dart';
 import '../../moderation/domain/report_target_type.dart';
 import '../../moderation/presentation/widgets/content_actions_menu.dart';
 
@@ -21,6 +25,7 @@ class _BorrowDetailsScreenState extends ConsumerState<BorrowDetailsScreen> {
   double? _latitude;
   double? _longitude;
   bool _isLoadingLocation = false;
+  bool _busy = false;
 
   @override
   void initState() {
@@ -59,11 +64,57 @@ class _BorrowDetailsScreenState extends ConsumerState<BorrowDetailsScreen> {
     }
   }
 
+  Future<void> _messageOwner() async {
+    setState(() => _busy = true);
+    final listing = widget.listing;
+    await openChatWithOwner(
+      context,
+      ref,
+      ownerUid: listing.ownerId,
+      contextType: ChatContextType.listing,
+      contextId: listing.id,
+      title: listing.title,
+    );
+    if (mounted) setState(() => _busy = false);
+  }
+
+  /// Owner only: close an active listing (item returned / no longer needed)
+  /// or reopen a closed or paused one.
+  Future<void> _toggleClosed() async {
+    final listing = widget.listing;
+    final close = listing.status == ListingStatus.active;
+    final messenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
+    setState(() => _busy = true);
+    try {
+      await ref.read(lendingRepositoryProvider).updateStatus(
+          listing.id, close ? ListingStatus.closed : ListingStatus.active);
+      messenger.showSnackBar(SnackBar(
+        content: Text(close ? 'Listing closed.' : 'Listing reopened.'),
+      ));
+      if (router.canPop()) router.pop();
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(
+        content: Text('Could not update the listing. Please try again.'),
+      ));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     const primaryRed = Color(0xFFEF2D2D);
     final listing = widget.listing;
-    
+    final myUid = ref.watch(authServiceProvider).currentUser?.uid;
+    final isOwner = myUid != null && myUid == listing.ownerId;
+    final canMessage = canMessageOwner(ref, listing.ownerId);
+    final statusLabel = switch (listing.status) {
+      ListingStatus.active => 'ACTIVE REQUEST',
+      ListingStatus.paused => 'PAUSED',
+      ListingStatus.closed => 'CLOSED',
+    };
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8F6F5),
       appBar: AppBar(
@@ -74,7 +125,7 @@ class _BorrowDetailsScreenState extends ConsumerState<BorrowDetailsScreen> {
           onPressed: () => context.pop(),
         ),
         title: const Text(
-          'Borrow Details',
+          'Listing Details',
           style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
@@ -105,9 +156,9 @@ class _BorrowDetailsScreenState extends ConsumerState<BorrowDetailsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Status Badge
-                const Text(
-                  'ACTIVE BORROW',
-                  style: TextStyle(
+                Text(
+                  statusLabel,
+                  style: const TextStyle(
                     color: primaryRed,
                     fontWeight: FontWeight.bold,
                     fontSize: 12,
@@ -129,9 +180,7 @@ class _BorrowDetailsScreenState extends ConsumerState<BorrowDetailsScreen> {
 
                 // Subtitle
                 Text(
-                  listing.description.length > 50 
-                      ? '${listing.description.substring(0, 50)}...' 
-                      : listing.description,
+                  listing.description,
                   style: TextStyle(
                     fontSize: 14,
                     color: Colors.grey.shade600,
@@ -139,119 +188,50 @@ class _BorrowDetailsScreenState extends ConsumerState<BorrowDetailsScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // Status Chips
-                Row(
+                // Category and due date
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: primaryRed.withAlpha(25),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.inventory_2, size: 16, color: primaryRed),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Borrowed',
-                            style: TextStyle(
-                              color: primaryRed,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
+                    _InfoChip(
+                      icon: Icons.inventory_2,
+                      label: _categoryLabel(listing.category),
+                      color: primaryRed,
                     ),
-                    const SizedBox(width: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade100,
-                        borderRadius: BorderRadius.circular(20),
+                    if (listing.dueDate != null)
+                      _InfoChip(
+                        icon: Icons.event,
+                        label: 'Needed by ${_formatDate(listing.dueDate!)}',
+                        color: Colors.grey.shade700,
                       ),
-                      child: Text(
-                        'Due in 3 days',
-                        style: TextStyle(
-                          color: Colors.grey.shade700,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 32),
 
-                // Participants Section
+                // Posted by
                 const Text(
-                  'Participants',
+                  'Posted by',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 const SizedBox(height: 16),
-
-                // Owner
                 _ParticipantTile(
-                  name: 'Item Owner',
-                  role: 'Lender (Owner)',
+                  name: isOwner ? 'You' : 'A VIT student',
+                  role: 'Posted on ${_formatDate(listing.createdAt)}',
                   avatarColor: Colors.orange,
-                  trailing: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: primaryRed,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(Icons.chat_bubble, color: Colors.white, size: 16),
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                // Borrower
-                _ParticipantTile(
-                  name: 'You',
-                  role: 'Borrower (You)',
-                  avatarColor: Colors.blue,
-                  trailing: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey.shade300),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text('ME', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                  ),
-                ),
-                const SizedBox(height: 32),
-
-                // Timeline Section
-                const Text(
-                  'Timeline',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Borrowed Date
-                _TimelineItem(
-                  icon: Icons.circle,
-                  iconColor: primaryRed,
-                  title: 'Borrowed on ${_formatDate(listing.createdAt)}',
-                  subtitle: 'Handover completed at ${listing.locationArea}',
-                  isCompleted: true,
-                ),
-                const SizedBox(height: 16),
-
-                // Due Date
-                _TimelineItem(
-                  icon: Icons.radio_button_unchecked,
-                  iconColor: primaryRed,
-                  title: 'Due ${_formatDueDate(listing.dueDate ?? listing.createdAt.add(const Duration(days: 3)))}',
-                  subtitle: 'Expected return at ${listing.locationArea}',
-                  isCompleted: false,
+                  trailing: canMessage
+                      ? IconButton.filled(
+                          tooltip: 'Message owner',
+                          style: IconButton.styleFrom(
+                            backgroundColor: primaryRed,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: _busy ? null : _messageOwner,
+                          icon: const Icon(Icons.chat_bubble, size: 16),
+                        )
+                      : const SizedBox.shrink(),
                 ),
                 const SizedBox(height: 32),
 
@@ -352,46 +332,60 @@ class _BorrowDetailsScreenState extends ConsumerState<BorrowDetailsScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withAlpha(10),
-              blurRadius: 10,
-              offset: const Offset(0, -5),
-            ),
-          ],
-        ),
-        child: SafeArea(
-          child: SizedBox(
-            width: double.infinity,
-            height: 56,
-            child: ElevatedButton.icon(
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Item marked as returned!')),
-                );
-                context.pop();
-              },
-              icon: const Icon(Icons.check_circle),
-              label: const Text(
-                'Mark as Returned',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+      bottomNavigationBar: !isOwner && !canMessage
+          ? null
+          : Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withAlpha(10),
+                    blurRadius: 10,
+                    offset: const Offset(0, -5),
+                  ),
+                ],
               ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryRed,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(28),
+              child: SafeArea(
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: ElevatedButton.icon(
+                    onPressed: _busy ? null : (isOwner ? _toggleClosed : _messageOwner),
+                    icon: _busy
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white),
+                          )
+                        : Icon(isOwner
+                            ? (listing.status == ListingStatus.active
+                                ? Icons.check_circle
+                                : Icons.replay)
+                            : Icons.chat_bubble),
+                    label: Text(
+                      isOwner
+                          ? (listing.status == ListingStatus.active
+                              ? 'Mark as returned / close listing'
+                              : 'Reopen listing')
+                          : 'Message owner',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryRed,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: primaryRed.withAlpha(150),
+                      disabledForegroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(28),
+                      ),
+                      elevation: 0,
+                    ),
+                  ),
                 ),
-                elevation: 0,
               ),
             ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -416,11 +410,36 @@ class _BorrowDetailsScreenState extends ConsumerState<BorrowDetailsScreen> {
     return '${months[date.month - 1]} ${date.day}';
   }
 
-  static String _formatDueDate(DateTime date) {
-    final now = DateTime.now();
-    final diff = date.difference(now).inDays;
-    final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return '${months[date.month - 1]} ${date.day} ($diff days left)';
+  static String _categoryLabel(ListingCategory category) {
+    final name = category.name;
+    return name[0].toUpperCase() + name.substring(1);
+  }
+}
+
+class _InfoChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  const _InfoChip({required this.icon, required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withAlpha(25),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 6),
+          Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
   }
 }
 
@@ -463,52 +482,6 @@ class _ParticipantTile extends StatelessWidget {
           ),
         ),
         trailing,
-      ],
-    );
-  }
-}
-
-class _TimelineItem extends StatelessWidget {
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-  final String subtitle;
-  final bool isCompleted;
-
-  const _TimelineItem({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-    required this.subtitle,
-    required this.isCompleted,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, color: iconColor, size: 16),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: isCompleted ? Colors.black : iconColor,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }

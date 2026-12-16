@@ -24,6 +24,15 @@ class LendingRepository {
     await _firestore!.collection('listings').add(data);
   }
 
+  /// Changes a listing's status (owner only, enforced by firestore.rules).
+  Future<void> updateStatus(String listingId, ListingStatus status) async {
+    if (useMockData) return;
+    await _firestore!.collection('listings').doc(listingId).update({
+      'status': status.name,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
   // Get Listings Feed
   Stream<List<Listing>> getListings() {
     if (useMockData) {

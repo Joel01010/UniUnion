@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vit_chennai_student_utility/features/auth/presentation/providers/auth_provider.dart';
 import '../data/repositories/chat_repository.dart';
-// import '../domain/entities/chat_room.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
 import '../../moderation/presentation/providers/moderation_providers.dart';
 
@@ -22,14 +21,16 @@ class ChatListScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Messages')),
       body: chatsAsync.when(
         data: (allChats) {
-          // Hide conversations with blocked users.
+          // Hide conversations with blocked users, and empty rooms someone
+          // else opened but never wrote in.
           final chats = allChats
               .where((c) => !blocked.contains(c.otherParticipant(user.uid)))
+              .where((c) => c.lastMessage.isNotEmpty || c.createdBy == user.uid)
               .toList();
           if (chats.isEmpty) {
             return const EmptyStateWidget(
-              message: 'No messages yet', 
-              subMessage: 'Start a conversation from a listing.',
+              message: 'No messages yet',
+              subMessage: 'Message an owner from a listing or a lost-and-found post.',
               icon: Icons.chat_bubble_outline
             );
           }
@@ -39,11 +40,28 @@ class ChatListScreen extends ConsumerWidget {
             separatorBuilder: (c, i) => const Divider(),
             itemBuilder: (context, index) {
               final chat = chats[index];
-              final other = chat.otherParticipant(user.uid);
+              final otherName = chat.otherParticipantName(user.uid);
               return ListTile(
-                leading: CircleAvatar(child: Text(other.isEmpty ? '?' : other.substring(0, 1).toUpperCase())),
-                title: Text(chat.listingTitle),
-                subtitle: Text(chat.lastMessage, maxLines: 1, overflow: TextOverflow.ellipsis),
+                leading: CircleAvatar(child: Text(otherName.substring(0, 1).toUpperCase())),
+                title: Text(otherName, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      chat.listingTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      chat.lastMessage.isEmpty ? 'No messages yet' : chat.lastMessage,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+                isThreeLine: true,
                 trailing: chat.unreadCount > 0 
                   ? CircleAvatar(radius: 10, backgroundColor: Colors.red, child: Text(chat.unreadCount.toString(), style: const TextStyle(fontSize: 10, color: Colors.white)))
                   : null,
@@ -55,7 +73,15 @@ class ChatListScreen extends ConsumerWidget {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) => Center(child: Text('Error: $err')),
+        error: (err, stack) => const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Could not load your messages. Check your connection and try again.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
       ),
     );
   }

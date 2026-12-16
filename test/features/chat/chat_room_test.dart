@@ -18,7 +18,9 @@ void main() {
 
       expect(room.id, 'room-1');
       expect(room.participants, ['alice-uid', 'bob-uid']);
-      expect(room.listingId, 'listing-7');
+      // Older rooms only have listingId; it becomes the context id.
+      expect(room.contextId, 'listing-7');
+      expect(room.contextType, ChatContextType.listing);
       expect(room.listingTitle, 'Scientific calculator');
       expect(room.lastMessage, 'Is it still available?');
       expect(room.updatedAt, updatedAt);
@@ -32,14 +34,78 @@ void main() {
 
       expect(room.id, 'room-2');
       expect(room.participants, isEmpty);
-      expect(room.listingId, '');
+      expect(room.contextId, '');
+      expect(room.contextType, ChatContextType.listing);
+      expect(room.participantNames, isEmpty);
+      expect(room.createdBy, '');
       expect(room.listingTitle, 'Listing');
       expect(room.lastMessage, '');
       expect(room.unreadCount, 0);
     });
   });
 
+  group('ChatRoom (current format)', () {
+    final room = ChatRoom.fromMap({
+      'participants': ['alice-uid', 'bob-uid'],
+      'participantNames': {'alice-uid': 'Alice', 'bob-uid': '  '},
+      'contextType': ChatContextType.lostFoundPost,
+      'contextId': 'post-3',
+      'listingTitle': 'Blue umbrella',
+      'lastMessage': '',
+      'createdBy': 'alice-uid',
+      'createdAt': null, // pending server timestamp
+      'updatedAt': null,
+    }, 'room-3');
+
+    test('reads context and names', () {
+      expect(room.contextType, ChatContextType.lostFoundPost);
+      expect(room.contextId, 'post-3');
+      expect(room.createdBy, 'alice-uid');
+      expect(room.otherParticipantName('bob-uid'), 'Alice');
+    });
+
+    test('falls back to Student for blank or missing names', () {
+      expect(room.otherParticipantName('alice-uid'), fallbackParticipantName);
+      expect(room.nameOf('someone-else'), fallbackParticipantName);
+    });
+
+    test('tolerates pending timestamps', () {
+      expect(room.updatedAt, isA<DateTime>());
+    });
+  });
+
+  group('ChatRoom.roomIdFor', () {
+    test('is the same whoever starts the chat', () {
+      final a = ChatRoom.roomIdFor(
+          contextType: 'listing', contextId: 'L1', uidA: 'zed', uidB: 'amy');
+      final b = ChatRoom.roomIdFor(
+          contextType: 'listing', contextId: 'L1', uidA: 'amy', uidB: 'zed');
+      expect(a, b);
+      expect(a, 'listing_L1_amy_zed');
+    });
+
+    test('differs per post', () {
+      final a = ChatRoom.roomIdFor(
+          contextType: 'listing', contextId: 'L1', uidA: 'amy', uidB: 'zed');
+      final b = ChatRoom.roomIdFor(
+          contextType: 'lost_found_post', contextId: 'L1', uidA: 'amy', uidB: 'zed');
+      expect(a, isNot(b));
+    });
+  });
+
   group('ChatMessage', () {
+    test('new messages use a server timestamp and only allowed keys', () {
+      final data = ChatMessage.newMessageData(senderId: 'alice-uid', text: 'Hi');
+      expect(data.keys, unorderedEquals(['senderId', 'text', 'createdAt']));
+      expect(data['createdAt'], isA<FieldValue>());
+    });
+
+    test('a pending createdAt reads as a recent time', () {
+      final msg = ChatMessage.fromMap(
+          {'senderId': 'a', 'text': 'x', 'createdAt': null}, 'm');
+      expect(DateTime.now().difference(msg.createdAt).inSeconds, lessThan(5));
+    });
+
     test('round-trips through toMap/fromMap', () {
       final original = ChatMessage(
         id: 'msg-1',

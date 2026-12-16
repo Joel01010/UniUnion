@@ -2,18 +2,18 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/entities/chat_room.dart';
 
-const bool useMockData = true;
-
+/// Chats live in `chats/{roomId}` with messages in
+/// `chats/{roomId}/messages/{messageId}`. See firebase/firestore.rules.
 class ChatRepository {
-  final FirebaseFirestore? _firestore;
+  final FirebaseFirestore _firestore;
 
   ChatRepository(this._firestore);
 
+  CollectionReference<Map<String, dynamic>> get _chats =>
+      _firestore.collection('chats');
+
   Stream<List<ChatRoom>> getChatRooms(String userId) {
-    if (useMockData) {
-      return Stream.value(_getMockChatRooms());
-    }
-    return _firestore!.collection('chats')
+    return _chats
         .where('participants', arrayContains: userId)
         .orderBy('updatedAt', descending: true)
         .snapshots()
@@ -22,23 +22,18 @@ class ChatRepository {
     });
   }
 
-  /// A single chat room (null if it does not exist or is not readable).
+  /// A single chat room (null if it does not exist).
   Stream<ChatRoom?> getRoom(String roomId) {
-    if (useMockData) {
-      final rooms = _getMockChatRooms().where((r) => r.id == roomId);
-      return Stream.value(rooms.isEmpty ? null : rooms.first);
-    }
-    return _firestore!.collection('chats').doc(roomId).snapshots().map((doc) {
+    return _chats.doc(roomId).snapshots().map((doc) {
       final data = doc.data();
       return data == null ? null : ChatRoom.fromMap(data, doc.id);
     });
   }
 
+  /// Messages, newest first. Messages we just sent have a pending server
+  /// timestamp; Firestore orders those after all confirmed ones (newest).
   Stream<List<ChatMessage>> getMessages(String roomId) {
-    if (useMockData) {
-      return Stream.value(_getMockMessages());
-    }
-    return _firestore!.collection('chats').doc(roomId).collection('messages')
+    return _chats.doc(roomId).collection('messages')
         .orderBy('createdAt', descending: true)
         .snapshots()
         .map((snapshot) {
@@ -46,82 +41,111 @@ class ChatRepository {
     });
   }
 
+  /// Sends [text] (trimmed). Empty text is ignored; text longer than
+  /// [maxChatMessageLength] throws an [ArgumentError].
   Future<void> sendMessage(String roomId, String senderId, String text) async {
-    final firestore = _firestore;
-    if (useMockData || firestore == null) return;
-    final batch = firestore.batch();
-    final roomRef = firestore.collection('chats').doc(roomId);
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+    if (trimmed.length > maxChatMessageLength) {
+      throw ArgumentError(
+          'Messages can be at most $maxChatMessageLength characters.');
+    }
+
+    final batch = _firestore.batch();
+    final roomRef = _chats.doc(roomId);
     final messageRef = roomRef.collection('messages').doc();
 
-    final message = ChatMessage(
-        id: messageRef.id, 
-        senderId: senderId, 
-        text: text, 
-        createdAt: DateTime.now()
-    );
-
-    batch.set(messageRef, message.toMap());
+    batch.set(messageRef,
+        ChatMessage.newMessageData(senderId: senderId, text: trimmed));
     batch.update(roomRef, {
-      'lastMessage': text,
+      'lastMessage': trimmed,
       'updatedAt': FieldValue.serverTimestamp(),
     });
 
     await batch.commit();
   }
-  
-  Future<String> createRoom({
-      required List<String> participants, 
-      required String listingId,
-      required String listingTitle
+
+  /// Returns the room between [myUid] and [otherUid] about one post, creating
+  /// it if needed. Rooms have a deterministic id ([ChatRoom.roomIdFor]), so
+  /// both users always end up in the same room.
+  ///
+  /// [otherName] is the post owner's name if known; it is replaced by the
+  /// owner's own display name when they open the chat.
+  Future<ChatRoom> getOrCreateRoom({
+    required String myUid,
+    required String? myName,
+    required String otherUid,
+    String? otherName,
+    required String contextType,
+    required String contextId,
+    required String title,
   }) async {
-      if (useMockData) return 'mock_room_id';
-      final ref = _firestore!.collection('chats').doc();
-      await ref.set({
-          'participants': participants,
-          'listingId': listingId,
-          'listingTitle': listingTitle,
-          'lastMessage': 'Chat started',
-          'updatedAt': FieldValue.serverTimestamp(),
-          'unreadCount': 0,
+    if (myUid.isEmpty || otherUid.isEmpty || myUid == otherUid) {
+      throw ArgumentError('A chat needs two different users.');
+    }
+    final roomId = ChatRoom.roomIdFor(
+      contextType: contextType,
+      contextId: contextId,
+      uidA: myUid,
+      uidB: otherUid,
+    );
+    final ref = _chats.doc(roomId);
+    final participants = [myUid, otherUid]..sort();
+    final names = {
+      myUid: _cleanName(myName),
+      otherUid: _cleanName(otherName),
+    };
+    var safeTitle = title.trim();
+    if (safeTitle.isEmpty) safeTitle = 'Post';
+    if (safeTitle.length > 200) safeTitle = safeTitle.substring(0, 200);
+
+    return _firestore.runTransaction<ChatRoom>((tx) async {
+      final snap = await tx.get(ref);
+      final existing = snap.data();
+      if (existing != null) return ChatRoom.fromMap(existing, snap.id);
+
+      tx.set(ref, {
+        'participants': participants,
+        'participantNames': names,
+        'contextType': contextType,
+        'contextId': contextId,
+        'listingTitle': safeTitle,
+        'lastMessage': '',
+        'createdBy': myUid,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
       });
-      return ref.id;
+      return ChatRoom(
+        id: roomId,
+        participants: participants,
+        participantNames: names,
+        contextType: contextType,
+        contextId: contextId,
+        listingTitle: safeTitle,
+        lastMessage: '',
+        createdBy: myUid,
+        updatedAt: DateTime.now(),
+      );
+    });
   }
 
-  List<ChatRoom> _getMockChatRooms() {
-    final now = DateTime.now();
-    return [
-      ChatRoom(
-        id: 'chat1',
-        participants: ['user1', 'user2'],
-        listingId: 'mock1',
-        listingTitle: 'Scientific Calculator fx-991EX',
-        lastMessage: 'Sure, I can lend it to you!',
-        updatedAt: now.subtract(const Duration(minutes: 10)),
-        unreadCount: 1,
-      ),
-      ChatRoom(
-        id: 'chat2',
-        participants: ['user1', 'user3'],
-        listingId: 'mock3',
-        listingTitle: 'USB-C Charger',
-        lastMessage: 'Returned it at the library desk, thanks!',
-        updatedAt: now.subtract(const Duration(hours: 1)),
-        unreadCount: 0,
-      ),
-    ];
+  /// Stores [name] as [uid]'s display name in the room (each user may only
+  /// set their own entry).
+  Future<void> setMyName(String roomId, String uid, String name) async {
+    final clean = _cleanName(name);
+    if (clean.isEmpty) return;
+    await _chats.doc(roomId).update({'participantNames.$uid': clean});
   }
 
-  List<ChatMessage> _getMockMessages() {
-    final now = DateTime.now();
-    return [
-      ChatMessage(id: 'm1', senderId: 'user2', text: 'Sure, I can lend it to you!', createdAt: now.subtract(const Duration(minutes: 10))),
-      ChatMessage(id: 'm2', senderId: 'user1', text: 'Hey, can I borrow your calculator?', createdAt: now.subtract(const Duration(minutes: 15))),
-    ];
+  /// Trimmed and at most 100 characters (the rules limit); '' if unknown.
+  static String _cleanName(String? name) {
+    final n = name?.trim() ?? '';
+    return n.length > 100 ? n.substring(0, 100) : n;
   }
 }
 
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {
-  return ChatRepository(useMockData ? null : FirebaseFirestore.instance);
+  return ChatRepository(FirebaseFirestore.instance);
 });
 
 final myChatsProvider = StreamProvider.family<List<ChatRoom>, String>((ref, userId) {
@@ -132,6 +156,6 @@ final chatRoomProvider = StreamProvider.family<ChatRoom?, String>((ref, roomId) 
   return ref.watch(chatRepositoryProvider).getRoom(roomId);
 });
 
-final csvMessagesProvider = StreamProvider.family<List<ChatMessage>, String>((ref, roomId) {
+final chatMessagesProvider = StreamProvider.family<List<ChatMessage>, String>((ref, roomId) {
   return ref.watch(chatRepositoryProvider).getMessages(roomId);
 });

@@ -199,30 +199,100 @@ service cloud.firestore {
     // ============================================
     // CHATS COLLECTION (Messaging)
     // ============================================
+    // One room per (post, pair of users), with the deterministic id
+    // '<contextType>_<contextId>_<uidA>_<uidB>' (uids sorted), so the app can
+    // look a room up with a get() and both users share it. Fields:
+    // participants, participantNames, contextType, contextId, listingTitle,
+    // lastMessage, createdBy, createdAt, updatedAt (ChatRepository).
     match /chats/{chatId} {
-      // Helper to check if user is a participant
       function isParticipant() {
         return request.auth.uid in resource.data.participants;
       }
 
-      function willBeParticipant() {
-        return request.auth.uid in request.resource.data.participants;
+      // Has [uid] blocked [otherUid]?
+      function hasBlocked(uid, otherUid) {
+        return exists(/databases/$(database)/documents/users/$(uid)/blocked/$(otherUid));
       }
 
-      // Only participants can read the chat
-      allow read: if isAuthenticated() && isParticipant();
+      function isValidName(name) {
+        return name is string && name.size() <= 100;
+      }
 
-      // Create only if user is a participant
+      // uid of the author of the post a new room is about. Fails (denies)
+      // if the post does not exist.
+      function contextOwner(data) {
+        return data.contextType == 'listing'
+          ? get(/databases/$(database)/documents/listings/$(data.contextId)).data.ownerId
+          : get(/databases/$(database)/documents/lost_found_posts/$(data.contextId)).data.authorId;
+      }
+
+      // The creator must be a participant and NOT the post's author; the
+      // other participant must be the author, and neither may have blocked
+      // the other.
+      function isValidNewRoom(data) {
+        let fields = ['participants', 'participantNames', 'contextType', 'contextId',
+                      'listingTitle', 'lastMessage', 'createdBy', 'createdAt', 'updatedAt'];
+        let p = data.participants;
+        return data.keys().hasOnly(fields)
+          && data.keys().hasAll(fields)
+          && p is list
+          && p.size() == 2
+          && p[0] is string && p[1] is string
+          && p[0] < p[1]
+          && request.auth.uid in p
+          && data.createdBy == request.auth.uid
+          && data.contextType in ['listing', 'lost_found_post']
+          && isNonEmptyString(data.contextId, 200)
+          && chatId == data.contextType + '_' + data.contextId + '_' + p[0] + '_' + p[1]
+          && isNonEmptyString(data.listingTitle, 200)
+          && data.lastMessage == ''
+          && data.createdAt == request.time
+          && data.updatedAt == request.time
+          && data.participantNames is map
+          && data.participantNames.keys().hasOnly(p)
+          && isValidName(data.participantNames.get(p[0], ''))
+          && isValidName(data.participantNames.get(p[1], ''));
+      }
+
+      function isAllowedContext(data) {
+        let owner = contextOwner(data);
+        return owner != request.auth.uid
+          && owner in data.participants
+          && !hasBlocked(owner, request.auth.uid)
+          && !hasBlocked(request.auth.uid, owner);
+      }
+
+      // Participants only. A get() of a room that does not exist yet is
+      // allowed if its id contains the caller's uid (the app looks a room up
+      // before creating it); a missing doc has no data to leak.
+      allow get: if isAuthenticated()
+                 && (resource == null
+                       ? request.auth.uid in chatId.split('_')
+                       : isParticipant());
+      allow list: if isAuthenticated() && isParticipant();
+
       allow create: if isAuthenticated()
                     && isAllowedUser()
-                    && willBeParticipant()
-                    && request.resource.data.participants.size() == 2;
+                    && isValidNewRoom(request.resource.data)
+                    && isAllowedContext(request.resource.data);
 
-      // Participants can update (for lastMessage, unreadCount, etc.) but
-      // cannot change who is in the chat.
+      // Participants can update the last message (sendMessage) and their own
+      // entry in participantNames; nothing else, so participants and the
+      // post the room is about can't change.
       allow update: if isAuthenticated()
                     && isParticipant()
-                    && !changedKeys().hasAny(['participants']);
+                    && changedKeys().hasOnly(['lastMessage', 'updatedAt', 'participantNames'])
+                    && (!changedKeys().hasAny(['lastMessage'])
+                        || (request.resource.data.lastMessage is string
+                            && request.resource.data.lastMessage.size() <= 1000))
+                    && (!changedKeys().hasAny(['updatedAt'])
+                        || request.resource.data.updatedAt == request.time)
+                    && (!changedKeys().hasAny(['participantNames'])
+                        || (request.resource.data.participantNames is map
+                            && request.resource.data.participantNames
+                                 .diff(resource.data.get('participantNames', {}))
+                                 .affectedKeys().hasOnly([request.auth.uid])
+                            && isValidName(request.resource.data.participantNames[request.auth.uid])));
 
       // Prevent chat deletion
       allow delete: if false;
@@ -231,14 +301,32 @@ service cloud.firestore {
       // MESSAGES SUBCOLLECTION
       // ============================================
       match /messages/{messageId} {
+        function chatParticipants() {
+          return get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+        }
+
+        // Neither participant has blocked the other.
+        function notBlocked(p) {
+          let other = p[0] == request.auth.uid ? p[1] : p[0];
+          return !exists(/databases/$(database)/documents/users/$(other)/blocked/$(request.auth.uid))
+            && !exists(/databases/$(database)/documents/users/$(request.auth.uid)/blocked/$(other));
+        }
+
         // Only chat participants can read messages
         allow read: if isAuthenticated()
-                    && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+                    && request.auth.uid in chatParticipants();
 
-        // Participants can send messages with their own senderId
+        // Participants send messages as themselves. Fields: senderId, text
+        // (1-1000 characters), createdAt (server timestamp).
+        // ChatMessage.newMessageData.
         allow create: if isAuthenticated()
-                      && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
-                      && request.resource.data.senderId == request.auth.uid;
+                      && isAllowedUser()
+                      && request.auth.uid in chatParticipants()
+                      && notBlocked(chatParticipants())
+                      && request.resource.data.keys().hasOnly(['senderId', 'text', 'createdAt'])
+                      && request.resource.data.senderId == request.auth.uid
+                      && isNonEmptyString(request.resource.data.text, 1000)
+                      && request.resource.data.createdAt == request.time;
 
         // Messages cannot be updated or deleted
         allow update, delete: if false;
