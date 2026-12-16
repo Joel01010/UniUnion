@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:vit_chennai_student_utility/core/config/app_config.dart';
 import '../../domain/repositories/auth_service.dart';
 
 class MockUser implements User {
@@ -7,7 +8,7 @@ class MockUser implements User {
   String get uid => 'mock-user-id';
 
   @override
-  String? get email => 'test@vit.ac.in';
+  String? get email => 'test@vitstudent.ac.in';
 
   @override
   String? get displayName => 'Mock User';
@@ -49,8 +50,8 @@ class MockAuthRepository implements AuthService {
 
   @override
   Future<void> signUpWithEmailAndPassword(String email, String password) async {
-     if (!email.trim().toLowerCase().endsWith('@vitstudent.ac.in')) {
-      throw Exception('Registration restricted to VIT Chennai students (@vitstudent.ac.in)');
+    if (!AppConfig.isAllowedEmail(email)) {
+      throw Exception('Registration restricted to VIT Chennai students (@${AppConfig.allowedEmailDomain})');
     }
     await Future.delayed(const Duration(seconds: 1));
     _isLoggedIn = true;
@@ -63,5 +64,14 @@ class MockAuthRepository implements AuthService {
     _controller.add(null);
   }
   
+  @override
+  Future<void> reauthenticate({required PasswordPrompt passwordPrompt}) async {}
+
+  @override
+  Future<void> deleteCurrentUser() async {
+    _isLoggedIn = false;
+    _controller.add(null);
+  }
+
   bool get mockLoggedIn => _isLoggedIn;
 }

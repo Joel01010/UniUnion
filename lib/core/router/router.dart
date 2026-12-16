@@ -19,6 +19,8 @@ import 'package:vit_chennai_student_utility/features/refind/presentation/create_
 import 'package:vit_chennai_student_utility/features/chat/presentation/chat_list_screen.dart';
 import 'package:vit_chennai_student_utility/features/chat/presentation/chat_screen.dart';
 import 'package:vit_chennai_student_utility/features/chat/domain/entities/chat_room.dart';
+import 'package:vit_chennai_student_utility/features/moderation/presentation/blocked_users_screen.dart';
+import 'package:vit_chennai_student_utility/features/profile/presentation/my_posts_screen.dart';
 
 
 final rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -66,6 +68,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/login',
         builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/blocked-users',
+        builder: (context, state) => const BlockedUsersScreen(),
+      ),
+      GoRoute(
+        path: '/my-posts',
+        builder: (context, state) => const MyPostsScreen(),
       ),
       GoRoute(
         path: '/chats',
