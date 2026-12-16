@@ -45,3 +45,8 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+
+# Release signing secrets (see android/key.properties.example)
+key.properties
+*.jks
+*.keystore

@@ -8,6 +8,26 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Release signing: credentials are read from android/key.properties, which must
+// never be committed (see android/key.properties.example for the format).
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = java.util.Properties()
+val hasReleaseKeystore = keystorePropertiesFile.exists()
+if (hasReleaseKeystore) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+    val missingKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .filter { keystoreProperties.getProperty(it).isNullOrBlank() }
+    if (missingKeys.isNotEmpty()) {
+        throw GradleException(
+            "android/key.properties is missing: ${missingKeys.joinToString()}. " +
+                "See android/key.properties.example."
+        )
+    }
+}
+val isReleaseTaskRequested = gradle.startParameter.taskNames.any {
+    it.contains("Release", ignoreCase = true)
+}
+
 android {
     namespace = "com.vitchennai.vit_chennai_student_utility"
     compileSdk = flutter.compileSdkVersion
@@ -33,11 +53,32 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                // Relative paths are resolved from android/app/.
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                if (isReleaseTaskRequested) {
+                    logger.warn(
+                        "WARNING: android/key.properties not found. This release build is " +
+                            "signed with the DEBUG key and is NOT uploadable to Google Play. " +
+                            "See android/key.properties.example."
+                    )
+                }
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

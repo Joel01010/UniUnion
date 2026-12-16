@@ -1,0 +1,19 @@
+# Release signing configuration for UniUnion.
+#
+# 1. Copy this file to android/key.properties (same folder as this file).
+# 2. Replace the placeholder values below with your upload keystore details.
+# 3. NEVER commit android/key.properties or the keystore file. Both are listed
+#    in .gitignore. Keep a secure backup of the keystore and its passwords.
+#
+# If android/key.properties is missing, release builds fall back to the debug
+# key: they still run locally but cannot be uploaded to Google Play.
+
+# Password of the keystore file.
+storePassword=CHANGE_ME_STORE_PASSWORD
+# Password of the key inside the keystore (often the same as storePassword).
+keyPassword=CHANGE_ME_KEY_PASSWORD
+# Alias used when the key was created (keytool -alias ...).
+keyAlias=upload
+# Path to the keystore. Use an absolute path, or a path relative to android/app/.
+# Keep the keystore OUTSIDE the repository if possible.
+storeFile=/absolute/path/to/upload-keystore.jks
