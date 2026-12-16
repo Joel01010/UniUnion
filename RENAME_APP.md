@@ -1,5 +1,7 @@
 # App ID
 
+> Status: deferred to the final build. See `RELEASE_CHECKLIST.md`, section 1.
+
 The Android application ID is **`com.uniunion`** (`android/app/build.gradle.kts`,
 `namespace` and `applicationId`; `MainActivity` lives in `com.uniunion`).
 Google Play never allows this ID to change after the first upload.
