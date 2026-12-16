@@ -25,6 +25,9 @@ class FirebaseAuthRepository implements AuthService {
   Stream<User?> get authStateChanges => _firebaseAuth.authStateChanges();
 
   @override
+  Stream<User?> get userChanges => _firebaseAuth.userChanges();
+
+  @override
   User? get currentUser => _firebaseAuth.currentUser;
 
   /// Creates `users/{uid}` on first sign-in (or bumps `updatedAt`).
@@ -98,6 +101,15 @@ class FirebaseAuthRepository implements AuthService {
       final result = await _firebaseAuth.createUserWithEmailAndPassword(
           email: email.trim(), password: password);
       await _saveProfile(result.user);
+      // Proves the person owns the address. Until they click the link they
+      // can browse but not post, chat, report or upload (see
+      // firebase/firestore.rules). A failure here must not undo the
+      // sign-up: the verify screen has a "Resend email" button.
+      try {
+        await result.user?.sendEmailVerification();
+      } catch (e) {
+        debugPrint('Could not send verification email: $e');
+      }
     } on FirebaseAuthException catch (e) {
       switch (e.code) {
         case 'email-already-in-use':
@@ -116,6 +128,55 @@ class FirebaseAuthRepository implements AuthService {
   Future<void> signOut() async {
     await _googleSignIn.signOut();
     await _firebaseAuth.signOut();
+  }
+
+  @override
+  Future<void> sendEmailVerification() async {
+    final user = _firebaseAuth.currentUser;
+    if (user == null) throw StateError('Please sign in again to continue.');
+    try {
+      await user.sendEmailVerification();
+    } on FirebaseAuthException catch (e) {
+      switch (e.code) {
+        case 'too-many-requests':
+          throw const TooManyRequestsException();
+        case 'network-request-failed':
+          throw Exception('No connection. Please try again.');
+        default:
+          throw Exception('Could not send the email: ${e.message}');
+      }
+    }
+  }
+
+  @override
+  Future<bool> reloadUser() async {
+    final user = _firebaseAuth.currentUser;
+    if (user == null) return false;
+    try {
+      await user.reload();
+      final fresh = _firebaseAuth.currentUser;
+      if (fresh == null) return false;
+      if (fresh.emailVerified) {
+        // The old ID token still says email_verified: false; force a new one
+        // so Firestore and Storage rules let the user write right away.
+        await fresh.getIdToken(true);
+      }
+      return fresh.emailVerified;
+    } on FirebaseAuthException catch (e) {
+      switch (e.code) {
+        case 'too-many-requests':
+          throw const TooManyRequestsException();
+        case 'network-request-failed':
+          throw Exception('No connection. Please try again.');
+        case 'user-disabled':
+          throw Exception('This account has been disabled');
+        case 'user-not-found':
+        case 'user-token-expired':
+          throw Exception('Please sign in again to continue.');
+        default:
+          throw Exception('Could not check your account: ${e.message}');
+      }
+    }
   }
 
   @override

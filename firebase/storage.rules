@@ -2,11 +2,25 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
+    // Keep the reviewer address in sync with AppConfig.reviewerDemoEmail
+    // and firebase/firestore.rules.
+    function isReviewer() {
+      return request.auth.token.email == 'play-reviewer@uniunion.app';
+    }
+
+    // VIT Chennai student or the Play reviewer: may view photos.
     function isAllowedUser() {
       return request.auth != null
         && request.auth.token.email != null
-        && (request.auth.token.email.matches('.*@vitstudent[.]ac[.]in$')
-            || request.auth.token.email == 'play-reviewer@uniunion.app');
+        && (request.auth.token.email.lower().matches('.*@vitstudent[.]ac[.]in$')
+            || isReviewer());
+    }
+
+    // Allowed user with a verified email (or the reviewer, whose account is
+    // created by hand and has no inbox): may upload.
+    function isVerifiedUser() {
+      return isAllowedUser()
+        && (request.auth.token.get('email_verified', false) == true || isReviewer());
     }
 
     // ReFind (lost & found) photos: lost_found/{uid}/{postId}/{file}
@@ -14,7 +28,7 @@ service firebase.storage {
       allow read: if isAllowedUser();
       allow create, update: if request.auth != null
         && request.auth.uid == uid
-        && isAllowedUser()
+        && isVerifiedUser()
         && request.resource.size < 5 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
       allow delete: if request.auth != null && request.auth.uid == uid;

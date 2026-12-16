@@ -17,6 +17,12 @@ class MockUser implements User {
   String? get photoURL => 'https://i.pravatar.cc/150?img=11';
 
   @override
+  bool get emailVerified => true;
+
+  @override
+  List<UserInfo> get providerData => const [];
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -32,7 +38,16 @@ class MockAuthRepository implements AuthService {
   Stream<User?> get authStateChanges => _controller.stream;
 
   @override
+  Stream<User?> get userChanges => _controller.stream;
+
+  @override
   User? get currentUser => _isLoggedIn ? MockUser() : null;
+
+  @override
+  Future<void> sendEmailVerification() async {}
+
+  @override
+  Future<bool> reloadUser() async => _isLoggedIn;
 
   @override
   Future<void> signInWithGoogle() async {

@@ -16,13 +16,30 @@ service cloud.firestore {
       return request.auth.uid == userId;
     }
 
-    // VIT Chennai student (@vitstudent.ac.in) or the Google Play reviewer
-    // demo account. Keep the reviewer address in sync with
+    // The Google Play reviewer demo account. Keep the address in sync with
     // AppConfig.reviewerDemoEmail and firebase/storage.rules.
+    function isReviewer() {
+      return request.auth.token.email == 'play-reviewer@uniunion.app';
+    }
+
+    // VIT Chennai student (@vitstudent.ac.in) or the Google Play reviewer
+    // demo account. Enough to READ (browse).
     function isAllowedUser() {
       return request.auth.token.email != null
         && (request.auth.token.email.lower().matches('.*@vitstudent[.]ac[.]in$')
-            || request.auth.token.email == 'play-reviewer@uniunion.app');
+            || isReviewer());
+    }
+
+    // An allowed user who has proved they own the address (clicked the
+    // verification link; Google sign-in is verified already). Required for
+    // every write that other users can see: posts, chats, messages, reports,
+    // blocks. The reviewer account is exempt: it is created by hand in the
+    // Firebase console and has no inbox. Deleting your own data needs no
+    // verification (account deletion must always work).
+    function isVerifiedUser() {
+      return isAuthenticated()
+        && isAllowedUser()
+        && (request.auth.token.get('email_verified', false) == true || isReviewer());
     }
 
     // Validate that the request has the current user's UID
@@ -52,7 +69,9 @@ service cloud.firestore {
       allow read: if isAuthenticated() && isOwner(userId);
 
       // Fields: uid, email, displayName, photoUrl, createdAt, updatedAt,
-      // isVerified (UserProfile.toMap).
+      // isVerified (UserProfile.toMap). Create and update do NOT require a
+      // verified email: the app writes the profile right after sign-up, and
+      // the profile is readable by its owner only.
       allow create: if isAuthenticated()
                     && isOwner(userId)
                     && isAllowedUser()
@@ -75,7 +94,7 @@ service cloud.firestore {
 
         // create, and update so that blocking again (set on an existing
         // doc) does not fail.
-        allow create, update: if isAuthenticated()
+        allow create, update: if isVerifiedUser()
                               && isOwner(userId)
                               && blockedUid != userId
                               && request.resource.data.keys().hasOnly(['blockedUid', 'createdAt'])
@@ -89,8 +108,7 @@ service cloud.firestore {
     // REPORTS COLLECTION (moderation; create only)
     // ============================================
     match /reports/{reportId} {
-      allow create: if isAuthenticated()
-                    && isAllowedUser()
+      allow create: if isVerifiedUser()
                     && request.resource.data.keys().hasOnly(
                          ['reporterId', 'targetType', 'targetId', 'targetOwnerId', 'reason', 'createdAt'])
                     && request.resource.data.keys().hasAll(
@@ -117,8 +135,7 @@ service cloud.firestore {
 
       // Only create with own UID, valid status, a title, and items only
       // (no cash lending).
-      allow create: if isAuthenticated()
-                    && isAllowedUser()
+      allow create: if isVerifiedUser()
                     && hasValidOwnerId()
                     && request.resource.data.status == 'active'
                     && isNonEmptyString(request.resource.data.title, 200)
@@ -127,7 +144,7 @@ service cloud.firestore {
                     && !('amount' in request.resource.data);
 
       // Only owner can update their listing
-      allow update: if isAuthenticated()
+      allow update: if isVerifiedUser()
                     && isOwner(resource.data.ownerId)
                     && request.resource.data.ownerId == resource.data.ownerId // Can't change owner
                     && (request.resource.data.get('type', 'item') == 'item'
@@ -145,13 +162,12 @@ service cloud.firestore {
       allow read: if isAuthenticated() && isAllowedUser();
 
       // Create with own authorId
-      allow create: if isAuthenticated()
-                    && isAllowedUser()
+      allow create: if isVerifiedUser()
                     && hasValidAuthorId();
 
       // Owner can update (but not hand the post to someone else); anyone
       // else may only add 1 to confirmationsCount and/or reportsCount.
-      allow update: if isAuthenticated() && isAllowedUser()
+      allow update: if isVerifiedUser()
                     && (
                       (
                         isOwner(resource.data.authorId)
@@ -180,15 +196,14 @@ service cloud.firestore {
       allow read: if isAuthenticated() && isAllowedUser();
 
       // Create with own authorId, open status, a title and a valid type
-      allow create: if isAuthenticated()
-                    && isAllowedUser()
+      allow create: if isVerifiedUser()
                     && hasValidAuthorId()
                     && request.resource.data.status == 'open'
                     && isNonEmptyString(request.resource.data.title, 200)
                     && request.resource.data.type in ['lost', 'found'];
 
       // Only owner can update
-      allow update: if isAuthenticated()
+      allow update: if isVerifiedUser()
                     && isOwner(resource.data.authorId)
                     && request.resource.data.authorId == resource.data.authorId;
 
@@ -271,15 +286,14 @@ service cloud.firestore {
                        : isParticipant());
       allow list: if isAuthenticated() && isParticipant();
 
-      allow create: if isAuthenticated()
-                    && isAllowedUser()
+      allow create: if isVerifiedUser()
                     && isValidNewRoom(request.resource.data)
                     && isAllowedContext(request.resource.data);
 
       // Participants can update the last message (sendMessage) and their own
       // entry in participantNames; nothing else, so participants and the
       // post the room is about can't change.
-      allow update: if isAuthenticated()
+      allow update: if isVerifiedUser()
                     && isParticipant()
                     && changedKeys().hasOnly(['lastMessage', 'updatedAt', 'participantNames'])
                     && (!changedKeys().hasAny(['lastMessage'])
@@ -319,8 +333,7 @@ service cloud.firestore {
         // Participants send messages as themselves. Fields: senderId, text
         // (1-1000 characters), createdAt (server timestamp).
         // ChatMessage.newMessageData.
-        allow create: if isAuthenticated()
-                      && isAllowedUser()
+        allow create: if isVerifiedUser()
                       && request.auth.uid in chatParticipants()
                       && notBlocked(chatParticipants())
                       && request.resource.data.keys().hasOnly(['senderId', 'text', 'createdAt'])

@@ -5,11 +5,25 @@ typedef PasswordPrompt = Future<String?> Function();
 
 abstract class AuthService {
   Stream<User?> get authStateChanges;
+
+  /// Like [authStateChanges], but also fires when the user's data changes,
+  /// e.g. after [reloadUser] picks up a verified email.
+  Stream<User?> get userChanges;
+
   User? get currentUser;
   Future<void> signInWithGoogle();
   Future<void> signInWithEmailAndPassword(String email, String password);
   Future<void> signUpWithEmailAndPassword(String email, String password);
   Future<void> signOut();
+
+  /// Sends (again) the verification link to the signed-in user's email.
+  /// Throws [TooManyRequestsException] when Firebase rate-limits it.
+  Future<void> sendEmailVerification();
+
+  /// Reloads the signed-in user from Firebase and, if the email is now
+  /// verified, refreshes the ID token so security rules see
+  /// `email_verified == true`. Returns whether the email is verified.
+  Future<bool> reloadUser();
 
   /// Proves the user's identity again before a sensitive operation such as
   /// account deletion. Google accounts go through Google Sign-In again;
@@ -34,4 +48,10 @@ class RecentLoginRequiredException implements Exception {
   const RecentLoginRequiredException();
   @override
   String toString() => 'Please sign in again to continue.';
+}
+
+class TooManyRequestsException implements Exception {
+  const TooManyRequestsException();
+  @override
+  String toString() => 'Too many requests. Please wait a few minutes and try again.';
 }
