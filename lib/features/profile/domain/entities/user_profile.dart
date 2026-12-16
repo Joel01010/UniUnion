@@ -33,12 +33,13 @@ class UserProfile {
 
   factory UserProfile.fromMap(Map<String, dynamic> map) {
     return UserProfile(
-      uid: map['uid'] as String,
-      email: map['email'] as String,
-      displayName: map['displayName'] as String,
+      uid: map['uid'] as String? ?? '',
+      email: map['email'] as String? ?? '',
+      displayName: map['displayName'] as String? ?? '',
       photoUrl: map['photoUrl'] as String?,
-      createdAt: (map['createdAt'] as Timestamp).toDate(),
-      updatedAt: (map['updatedAt'] as Timestamp).toDate(),
+      // Server timestamps are null in local snapshots until the write lands.
+      createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      updatedAt: (map['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       isVerified: map['isVerified'] as bool? ?? false,
     );
   }
