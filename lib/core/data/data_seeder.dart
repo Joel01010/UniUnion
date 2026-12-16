@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:vit_chennai_student_utility/features/auth/presentation/providers/auth_provider.dart';
+import 'package:vit_chennai_student_utility/features/chat/domain/poster_name.dart';
 import 'package:vit_chennai_student_utility/features/lending/data/repositories/lending_repository.dart';
 import 'package:vit_chennai_student_utility/features/lending/domain/entities/listing.dart';
 import 'package:vit_chennai_student_utility/features/locator/data/repositories/locator_repository.dart';
@@ -8,6 +9,9 @@ import 'package:vit_chennai_student_utility/features/locator/domain/entities/cla
 import 'package:vit_chennai_student_utility/features/refind/data/repositories/refind_repository.dart';
 import 'package:vit_chennai_student_utility/features/refind/domain/entities/lost_found_post.dart';
 
+/// Debug-only helper (Profile > Seed Demo Data in debug builds) that adds a
+/// few sample posts. firestore.rules only accept posts owned by the signed-in
+/// user, so every sample post is created as that user.
 class DataSeeder {
   final Ref ref;
 
@@ -15,7 +19,11 @@ class DataSeeder {
 
   Future<void> seedData() async {
     final user = ref.read(authServiceProvider).currentUser;
-    final userId = user?.uid ?? 'demo_user_123';
+    if (user == null) {
+      throw StateError('Sign in before seeding demo data.');
+    }
+    final userId = user.uid;
+    final userName = posterNameForNewPost(user.displayName);
     final now = DateTime.now();
 
     // Seed LendLink
@@ -23,6 +31,7 @@ class DataSeeder {
     await lendingRepo.createListing(Listing(
       id: const Uuid().v4(),
       ownerId: userId,
+      ownerName: userName,
       type: ListingType.item,
       title: 'Scientific Calculator fx-991EX',
       description: 'Barely used, need to return by tomorrow evening.',
@@ -34,7 +43,8 @@ class DataSeeder {
     ));
     await lendingRepo.createListing(Listing(
       id: const Uuid().v4(),
-      ownerId: 'other_user',
+      ownerId: userId,
+      ownerName: userName,
       type: ListingType.item,
       title: 'USB-C Charger (65W)',
       description: 'Need it for 2 hours, my laptop is dying!',
@@ -50,6 +60,7 @@ class DataSeeder {
     await locatorRepo.createPost(ClassPost(
       id: const Uuid().v4(),
       authorId: userId,
+      authorName: userName,
       block: 'AB1',
       roomNumber: '304',
       spottedAt: now,
@@ -62,6 +73,7 @@ class DataSeeder {
     await refindRepo.createPost(LostFoundPost(
       id: const Uuid().v4(),
       authorId: userId,
+      authorName: userName,
       type: PostType.lost,
       title: 'Black Samsonite Bag',
       description: 'Left it near library entrance.',
@@ -75,7 +87,8 @@ class DataSeeder {
     
     await refindRepo.createPost(LostFoundPost(
       id: const Uuid().v4(),
-      authorId: 'other_user',
+      authorId: userId,
+      authorName: userName,
       type: PostType.found,
       title: 'Blue Water Bottle',
       description: 'Found at Food Court table.',

@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../data/repositories/locator_repository.dart';
 import '../domain/entities/class_post.dart';
 import '../../auth/presentation/providers/auth_provider.dart';
+import '../../chat/domain/poster_name.dart';
 
 class CreateClassPostScreen extends ConsumerStatefulWidget {
   const CreateClassPostScreen({super.key});
@@ -45,6 +46,7 @@ class _CreateClassPostScreenState extends ConsumerState<CreateClassPostScreen> {
       final post = ClassPost(
         id: const Uuid().v4(),
         authorId: user.uid,
+        authorName: posterNameForNewPost(user.displayName),
         block: _blockController.text.trim(),
         roomNumber: _roomController.text.trim(),
         spottedAt: now,
@@ -60,10 +62,12 @@ class _CreateClassPostScreenState extends ConsumerState<CreateClassPostScreen> {
           const SnackBar(content: Text('Posted room update!')),
         );
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
+          const SnackBar(
+            content: Text("Couldn't share the room. Check your connection and try again."),
+          ),
         );
       }
     } finally {

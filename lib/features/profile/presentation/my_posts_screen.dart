@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:vit_chennai_student_utility/features/auth/presentation/providers/auth_provider.dart';
+import 'package:vit_chennai_student_utility/features/lending/domain/entities/listing.dart';
 import 'package:vit_chennai_student_utility/features/refind/data/repositories/refind_repository.dart';
 import 'package:vit_chennai_student_utility/features/refind/domain/entities/lost_found_post.dart';
 
@@ -26,6 +28,15 @@ class _MyPost {
   });
 
   bool get isLostFound => collection == 'lost_found_posts';
+
+  /// Whether the post is still shown as open in the feeds.
+  bool get isOpen => status == 'active' || status == 'open';
+
+  /// Status shown to the user, e.g. "Active", "Closed", "Resolved".
+  String get statusLabel {
+    if (status.isEmpty) return '';
+    return status[0].toUpperCase() + status.substring(1);
+  }
 
   static _MyPost fromDoc(
       String collection, QueryDocumentSnapshot<Map<String, dynamic>> doc) {
@@ -70,7 +81,10 @@ final _myLostFoundProvider =
           s.docs.map((d) => _MyPost.fromDoc('lost_found_posts', d)).toList());
 });
 
-/// Lists the signed-in user's LendLink listings and ReFind posts, with delete.
+/// Lists the signed-in user's LendLink listings (open, paused and closed) and
+/// ReFind posts. Tapping a listing opens its details, where the owner can
+/// close or reopen it; tapping a ReFind post lets the owner mark it resolved
+/// or open again. Every post can be deleted.
 class MyPostsScreen extends ConsumerWidget {
   const MyPostsScreen({super.key});
 
@@ -93,7 +107,7 @@ class MyPostsScreen extends ConsumerWidget {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            "Couldn't load your posts.\n${listings.error ?? lostFound.error}",
+            "Couldn't load your posts. Check your connection and try again.",
             textAlign: TextAlign.center,
           ),
         ),
@@ -177,12 +191,70 @@ class _PostTileState extends ConsumerState<_PostTile> {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('Post deleted')));
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() => _deleting = false);
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Couldn't delete the post: $e")));
+            const SnackBar(content: Text("Couldn't delete the post. Please try again.")));
       }
+    }
+  }
+
+  void _open() {
+    final post = widget.post;
+    if (post.isLostFound) {
+      _showLostFoundActions();
+      return;
+    }
+    final listing = Listing.fromMap(post.data, post.id);
+    if (!listing.isSupported) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('This old request type is no longer supported. You can delete it.'),
+      ));
+      return;
+    }
+    context.push('/lending/details', extra: listing);
+  }
+
+  Future<void> _showLostFoundActions() async {
+    final post = widget.post;
+    final resolved = post.status == PostStatus.resolved.name;
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(post.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: Text('${post.kindLabel} · ${post.statusLabel}'),
+            ),
+            ListTile(
+              leading: Icon(resolved ? Icons.replay : Icons.check_circle_outline),
+              title: Text(resolved ? 'Mark as open again' : 'Mark as resolved'),
+              subtitle: Text(resolved
+                  ? 'Show it as open in ReFind again.'
+                  : 'The item is back with its owner.'),
+              onTap: () => Navigator.of(context).pop(true),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(reFindRepositoryProvider).setStatus(
+          post.id, resolved ? PostStatus.open : PostStatus.resolved);
+      messenger.showSnackBar(SnackBar(
+        content: Text(resolved ? 'Post reopened.' : 'Post marked as resolved.'),
+      ));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(
+        content: Text('Could not update the post. Please try again.'),
+      ));
     }
   }
 
@@ -190,8 +262,9 @@ class _PostTileState extends ConsumerState<_PostTile> {
   Widget build(BuildContext context) {
     final post = widget.post;
     final scheme = Theme.of(context).colorScheme;
-    final isOpen = post.status == 'active' || post.status == 'open';
+    final isOpen = post.isOpen;
     return ListTile(
+      onTap: _deleting ? null : _open,
       leading: Icon(post.isLostFound ? Icons.search : Icons.handshake_outlined),
       title: Text(post.title, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Padding(
@@ -202,7 +275,7 @@ class _PostTileState extends ConsumerState<_PostTile> {
             const SizedBox(width: 8),
             if (post.status.isNotEmpty)
               Chip(
-                label: Text(post.status),
+                label: Text(post.statusLabel),
                 visualDensity: VisualDensity.compact,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 backgroundColor: isOpen

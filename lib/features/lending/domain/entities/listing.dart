@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../../chat/domain/poster_name.dart';
+
 /// Only physical items can be lent. [unsupported] marks legacy documents
 /// (for example old peer-to-peer cash requests with type 'money') that must
 /// never be shown; feeds filter them out via [Listing.isSupported].
@@ -10,6 +12,10 @@ enum ListingCategory { electronics, stationery, clothing, accessories, books, ot
 class Listing {
   final String id;
   final String ownerId;
+
+  /// Display name of the owner when the listing was posted ('' on older
+  /// listings). Use [ownerDisplayName] to show it.
+  final String ownerName;
   final ListingType type;
   final String title;
   final String description;
@@ -25,6 +31,7 @@ class Listing {
   Listing({
     required this.id,
     required this.ownerId,
+    this.ownerName = '',
     required this.type,
     required this.title,
     required this.description,
@@ -42,6 +49,7 @@ class Listing {
     return {
       'id': id,
       'ownerId': ownerId,
+      'ownerName': ownerName,
       'type': type.name,
       'title': title,
       'description': description,
@@ -55,6 +63,9 @@ class Listing {
       'updatedAt': Timestamp.fromDate(updatedAt),
     };
   }
+
+  /// The owner's name, or 'Student' for older listings without one.
+  String get ownerDisplayName => displayPosterName(ownerName);
 
   /// False for legacy or unknown listing kinds (e.g. cash requests).
   bool get isSupported => type == ListingType.item;
@@ -76,6 +87,7 @@ class Listing {
     return Listing(
       id: docId,
       ownerId: map['ownerId'] ?? '',
+      ownerName: readPosterName(map['ownerName']),
       type: _parseType(map),
       title: map['title'] ?? '',
       description: map['description'] ?? '',

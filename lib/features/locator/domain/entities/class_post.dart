@@ -1,8 +1,14 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../../chat/domain/poster_name.dart';
+
 class ClassPost {
   final String id;
   final String authorId;
+
+  /// Display name of the author when the post was created ('' on older
+  /// posts). Use [authorDisplayName] to show it.
+  final String authorName;
   final String block; // e.g. AB1, AB2
   final String roomNumber;
   final DateTime spottedAt;
@@ -15,6 +21,7 @@ class ClassPost {
   ClassPost({
     required this.id,
     required this.authorId,
+    this.authorName = '',
     required this.block,
     required this.roomNumber,
     required this.spottedAt,
@@ -25,10 +32,14 @@ class ClassPost {
     this.reportsCount = 0,
   });
 
+  /// The author's name, or 'Student' for older posts without one.
+  String get authorDisplayName => displayPosterName(authorName);
+
   Map<String, dynamic> toMap() {
     return {
       'id': id,
       'authorId': authorId,
+      'authorName': authorName,
       'block': block,
       'roomNumber': roomNumber,
       'spottedAt': Timestamp.fromDate(spottedAt),
@@ -44,6 +55,7 @@ class ClassPost {
     return ClassPost(
       id: docId,
       authorId: map['authorId'] ?? '',
+      authorName: readPosterName(map['authorName']),
       block: map['block'] ?? '',
       roomNumber: map['roomNumber'] ?? '',
       spottedAt: (map['spottedAt'] as Timestamp).toDate(),

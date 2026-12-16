@@ -8,9 +8,10 @@ void main() {
     final freeUntil = DateTime(2026, 3, 14, 11, 45);
     final expiresAt = DateTime(2026, 3, 14, 12);
 
-    ClassPost buildPost({DateTime? freeUntil, String? notes}) => ClassPost(
+    ClassPost buildPost({DateTime? freeUntil, String? notes, String authorName = ''}) => ClassPost(
           id: 'post-1',
           authorId: 'user-42',
+          authorName: authorName,
           block: 'AB1',
           roomNumber: '204',
           spottedAt: spottedAt,
@@ -77,6 +78,25 @@ void main() {
       expect(restored.roomNumber, '');
       expect(restored.confirmationsCount, 0);
       expect(restored.reportsCount, 0);
+      expect(restored.authorName, '');
+      expect(restored.authorDisplayName, 'Student');
+    });
+
+    test('round-trips the author name', () {
+      final original = buildPost(authorName: 'Asha Rao');
+
+      final map = original.toMap();
+      expect(map['authorName'], 'Asha Rao');
+
+      final restored = ClassPost.fromMap(map, original.id);
+      expect(restored.authorName, 'Asha Rao');
+      expect(restored.authorDisplayName, 'Asha Rao');
+    });
+
+    test('older posts without authorName read as Student', () {
+      final map = buildPost().toMap()..remove('authorName');
+
+      expect(ClassPost.fromMap(map, 'doc-id').authorDisplayName, 'Student');
     });
   });
 }

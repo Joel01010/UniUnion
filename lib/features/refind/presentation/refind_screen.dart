@@ -67,7 +67,9 @@ class _ReFindScreenState extends ConsumerState<ReFindScreen> with SingleTickerPr
     } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-           SnackBar(content: Text('AI Error: $e')),
+           const SnackBar(
+             content: Text("Couldn't analyze the photo. You can still fill in the report yourself."),
+           ),
         );
     }
   }
@@ -98,13 +100,21 @@ class _ReFindScreenState extends ConsumerState<ReFindScreen> with SingleTickerPr
           return TabBarView(
             controller: _tabController,
             children: [
-              _buildList(lostPosts, 'No lost items report created.'),
+              _buildList(lostPosts, 'No lost items reported.'),
               _buildList(foundPosts, 'No found items reported.'),
             ],
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) => Center(child: Text('Error: $err')),
+        error: (err, stack) => const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Could not load posts. Check your connection and try again.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
       ),
       floatingActionButton: Column(
         mainAxisSize: MainAxisSize.min,
@@ -142,6 +152,7 @@ class _ReFindScreenState extends ConsumerState<ReFindScreen> with SingleTickerPr
       context,
       ref,
       ownerUid: post.authorId,
+      ownerName: post.authorName,
       contextType: ChatContextType.lostFoundPost,
       contextId: post.id,
       title: post.title,
@@ -192,7 +203,20 @@ class _ReFindScreenState extends ConsumerState<ReFindScreen> with SingleTickerPr
                   )
                 : const Icon(Icons.image_not_supported),
             title: Text(post.title),
-            subtitle: Text(post.description, maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (post.description.isNotEmpty)
+                  Text(post.description, maxLines: 2, overflow: TextOverflow.ellipsis),
+                Text(
+                  'Posted by ${post.authorDisplayName}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
             onTap: () => _showDetails(post),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
@@ -229,7 +253,7 @@ class _PostDetailsSheet extends ConsumerWidget {
     final messageLabel = post.type == PostType.lost ? 'Message owner' : 'Message finder';
 
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -239,6 +263,30 @@ class _PostDetailsSheet extends ConsumerWidget {
                 style: theme.textTheme.labelMedium),
             const SizedBox(height: 4),
             Text(post.title, style: theme.textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text(
+              post.type == PostType.lost
+                  ? 'Lost by ${post.authorDisplayName}'
+                  : 'Found by ${post.authorDisplayName}',
+              style: theme.textTheme.bodyMedium,
+            ),
+            if (post.status == PostStatus.resolved) ...[
+              const SizedBox(height: 8),
+              const Chip(label: Text('Resolved')),
+            ],
+            if (post.remoteImageUrls.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.network(
+                  post.remoteImageUrls.first,
+                  height: 200,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (c, e, s) => const SizedBox.shrink(),
+                ),
+              ),
+            ],
             if (post.locationText.isNotEmpty) ...[
               const SizedBox(height: 8),
               Row(

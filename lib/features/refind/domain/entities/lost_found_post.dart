@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../../chat/domain/poster_name.dart';
+
 enum PostType { lost, found }
 enum PostStatus { open, resolved }
 enum ItemCategory { electronics, stationery, idCards, accessories, books, other }
@@ -7,6 +9,10 @@ enum ItemCategory { electronics, stationery, idCards, accessories, books, other 
 class LostFoundPost {
   final String id;
   final String authorId;
+
+  /// Display name of the author when the post was created ('' on older
+  /// posts). Use [authorDisplayName] to show it.
+  final String authorName;
   final PostType type;
   final String title;
   final String description;
@@ -22,6 +28,7 @@ class LostFoundPost {
   LostFoundPost({
     required this.id,
     required this.authorId,
+    this.authorName = '',
     required this.type,
     required this.title,
     required this.description,
@@ -39,6 +46,7 @@ class LostFoundPost {
     return LostFoundPost(
       id: id,
       authorId: authorId,
+      authorName: authorName,
       type: type,
       title: title,
       description: description,
@@ -53,6 +61,9 @@ class LostFoundPost {
     );
   }
 
+  /// The author's name, or 'Student' for older posts without one.
+  String get authorDisplayName => displayPosterName(authorName);
+
   /// Image URLs other users can load. Old posts may contain local file paths
   /// from the poster's phone; those are dropped.
   List<String> get remoteImageUrls =>
@@ -62,6 +73,7 @@ class LostFoundPost {
     return {
       'id': id,
       'authorId': authorId,
+      'authorName': authorName,
       'type': type.name,
       'title': title,
       'description': description,
@@ -80,6 +92,7 @@ class LostFoundPost {
     return LostFoundPost(
       id: docId,
       authorId: map['authorId'] ?? '',
+      authorName: readPosterName(map['authorName']),
       type: PostType.values.firstWhere((e) => e.name == map['type'], orElse: () => PostType.lost),
       title: map['title'] ?? '',
       description: map['description'] ?? '',

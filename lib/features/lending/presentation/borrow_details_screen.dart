@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../data/repositories/lending_repository.dart';
 import '../domain/entities/listing.dart';
-import '../../../core/services/location_service.dart';
 import '../../auth/presentation/providers/auth_provider.dart';
 import '../../chat/domain/entities/chat_room.dart';
 import '../../chat/presentation/start_chat.dart';
@@ -21,48 +19,7 @@ class BorrowDetailsScreen extends ConsumerStatefulWidget {
 }
 
 class _BorrowDetailsScreenState extends ConsumerState<BorrowDetailsScreen> {
-  String? _detectedLocation;
-  double? _latitude;
-  double? _longitude;
-  bool _isLoadingLocation = false;
   bool _busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadLocation();
-  }
-
-  Future<void> _loadLocation() async {
-    setState(() => _isLoadingLocation = true);
-    try {
-      final locationService = ref.read(locationServiceProvider);
-      final result = await locationService.getCurrentLocationWithAddress();
-      if (mounted) {
-        setState(() {
-          _detectedLocation = result.address;
-          _latitude = result.latitude;
-          _longitude = result.longitude;
-        });
-      }
-    } catch (e) {
-      // Silently fail - use listing location as fallback
-    } finally {
-      if (mounted) setState(() => _isLoadingLocation = false);
-    }
-  }
-
-  Future<void> _openMaps() async {
-    final lat = _latitude;
-    final lng = _longitude;
-    
-    if (lat != null && lng != null) {
-      final url = Uri.parse('https://www.google.com/maps/search/?api=1&query=$lat,$lng');
-      if (await canLaunchUrl(url)) {
-        await launchUrl(url, mode: LaunchMode.externalApplication);
-      }
-    }
-  }
 
   Future<void> _messageOwner() async {
     setState(() => _busy = true);
@@ -71,6 +28,7 @@ class _BorrowDetailsScreenState extends ConsumerState<BorrowDetailsScreen> {
       context,
       ref,
       ownerUid: listing.ownerId,
+      ownerName: listing.ownerName,
       contextType: ChatContextType.listing,
       contextId: listing.id,
       title: listing.title,
@@ -218,7 +176,7 @@ class _BorrowDetailsScreenState extends ConsumerState<BorrowDetailsScreen> {
                 ),
                 const SizedBox(height: 16),
                 _ParticipantTile(
-                  name: isOwner ? 'You' : 'A VIT student',
+                  name: isOwner ? 'You' : listing.ownerDisplayName,
                   role: 'Posted on ${_formatDate(listing.createdAt)}',
                   avatarColor: Colors.orange,
                   trailing: canMessage
@@ -235,97 +193,29 @@ class _BorrowDetailsScreenState extends ConsumerState<BorrowDetailsScreen> {
                 ),
                 const SizedBox(height: 32),
 
-                // Handover Location
-                const Text(
-                  'Handover Location',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                // Map Container
-                GestureDetector(
-                  onTap: _latitude != null ? _openMaps : null,
-                  child: Container(
-                    height: 150,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade200,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.grey.shade300),
+                // Handover location: the pickup area the owner typed.
+                if (listing.locationArea.trim().isNotEmpty) ...[
+                  const Text(
+                    'Handover location',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
                     ),
-                    child: _isLoadingLocation
-                        ? const Center(
-                            child: CircularProgressIndicator(),
-                          )
-                        : _latitude != null && _longitude != null
-                            ? ClipRRect(
-                                borderRadius: BorderRadius.circular(16),
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    // Static map image from OpenStreetMap
-                                    Image.network(
-                                      'https://staticmap.openstreetmap.de/staticmap.php?center=$_latitude,$_longitude&zoom=15&size=600x300&markers=$_latitude,$_longitude,red-pushpin',
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (context, error, stackTrace) {
-                                        return _buildMapPlaceholder(listing.locationArea);
-                                      },
-                                      loadingBuilder: (context, child, loadingProgress) {
-                                        if (loadingProgress == null) return child;
-                                        return Center(
-                                          child: CircularProgressIndicator(
-                                            value: loadingProgress.expectedTotalBytes != null
-                                                ? loadingProgress.cumulativeBytesLoaded /
-                                                    loadingProgress.expectedTotalBytes!
-                                                : null,
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                    // Overlay with location text
-                                    Positioned(
-                                      bottom: 0,
-                                      left: 0,
-                                      right: 0,
-                                      child: Container(
-                                        padding: const EdgeInsets.all(12),
-                                        decoration: BoxDecoration(
-                                          gradient: LinearGradient(
-                                            begin: Alignment.bottomCenter,
-                                            end: Alignment.topCenter,
-                                            colors: [
-                                              Colors.black.withAlpha(180),
-                                              Colors.transparent,
-                                            ],
-                                          ),
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            const Icon(Icons.location_on, color: Colors.white, size: 16),
-                                            const SizedBox(width: 4),
-                                            Expanded(
-                                              child: Text(
-                                                _detectedLocation ?? listing.locationArea,
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                            ),
-                                            const Icon(Icons.open_in_new, color: Colors.white, size: 14),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            : _buildMapPlaceholder(listing.locationArea),
                   ),
-                ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Icon(Icons.location_on, color: primaryRed),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          listing.locationArea.trim(),
+                          style: const TextStyle(fontSize: 16),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 24),
               ],
             ),
@@ -386,22 +276,6 @@ class _BorrowDetailsScreenState extends ConsumerState<BorrowDetailsScreen> {
                 ),
               ),
             ),
-    );
-  }
-
-  Widget _buildMapPlaceholder(String locationArea) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.map, size: 40, color: Colors.grey.shade400),
-          const SizedBox(height: 8),
-          Text(
-            locationArea,
-            style: TextStyle(color: Colors.grey.shade600),
-          ),
-        ],
-      ),
     );
   }
 

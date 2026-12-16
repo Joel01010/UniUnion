@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../data/repositories/lending_repository.dart';
 import '../domain/entities/listing.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
+import '../../auth/presentation/providers/auth_provider.dart';
 import '../../moderation/domain/report_target_type.dart';
 import '../../moderation/presentation/providers/moderation_providers.dart';
 import '../../moderation/presentation/widgets/content_actions_menu.dart';
@@ -16,9 +17,22 @@ class LendingScreen extends ConsumerStatefulWidget {
 }
 
 class _LendingScreenState extends ConsumerState<LendingScreen> {
-  // Filter state
-  String _activeFilter = 'all'; // 'all', 'nearby', 'urgent'
-  // ListingCategory? _selectedCategory;
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool _matchesQuery(Listing l) {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return l.title.toLowerCase().contains(q) ||
+        l.description.toLowerCase().contains(q) ||
+        l.locationArea.toLowerCase().contains(q);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,77 +60,46 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
                     ),
                   ),
                   const Spacer(),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.grey.shade200),
-                    ),
-                    child: IconButton(
-                      icon: const Icon(Icons.notifications_outlined),
-                      onPressed: () {},
-                      color: Colors.black,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
                   GestureDetector(
                     onTap: () => context.go('/profile'),
-                    child: const CircleAvatar(
-                      backgroundImage: NetworkImage('https://i.pravatar.cc/150?img=11'), // Placeholder
-                    ),
+                    child: const _MyAvatar(),
                   ),
                 ],
               ),
             ),
             
-            // Search & Filter Section
+            // Search
             Padding(
               padding: const EdgeInsets.all(20),
-              child: Column(
-                children: [
-                  // Filter Chips
-                  Row(
-                    children: [
-                      _FilterPill(
-                        label: 'All Requests',
-                        isSelected: _activeFilter == 'all',
-                        onTap: () => setState(() => _activeFilter = 'all'),
-                      ),
-                      const SizedBox(width: 12),
-                      _FilterPill(
-                        label: 'Nearby',
-                        isSelected: _activeFilter == 'nearby',
-                        onTap: () => setState(() => _activeFilter = 'nearby'),
-                      ),
-                      const SizedBox(width: 12),
-                      _FilterPill(
-                        label: 'Urgent',
-                        isSelected: _activeFilter == 'urgent',
-                        onTap: () => setState(() => _activeFilter = 'urgent'),
-                      ),
-                    ],
+              child: TextField(
+                controller: _searchController,
+                onChanged: (v) => setState(() => _query = v),
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: 'Search for items...',
+                  prefixIcon: const Icon(Icons.search, color: Colors.grey),
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          icon: const Icon(Icons.close, color: Colors.grey),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                        ),
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(30),
+                    borderSide: BorderSide.none,
                   ),
-                  const SizedBox(height: 16),
-                  
-                  // Search Bar
-                  TextField(
-                    decoration: InputDecoration(
-                      hintText: 'Search for items...',
-                      prefixIcon: const Icon(Icons.search, color: Colors.grey),
-                      filled: true,
-                      fillColor: Colors.white,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(30),
-                        borderSide: BorderSide.none,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(30),
-                        borderSide: BorderSide.none,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                    ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(30),
+                    borderSide: BorderSide.none,
                   ),
-                ],
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                ),
               ),
             ),
 
@@ -128,9 +111,16 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
                     if (!l.isSupported) return false; // legacy cash requests
                     if (l.status != ListingStatus.active) return false; // closed or paused
                     if (blocked.contains(l.ownerId)) return false;
-                    return true;
+                    return _matchesQuery(l);
                   }).toList();
 
+                  if (filteredListings.isEmpty && _query.trim().isNotEmpty) {
+                    return const EmptyStateWidget(
+                      message: 'No matching requests',
+                      subMessage: 'Try a different search.',
+                      icon: Icons.search_off,
+                    );
+                  }
                   if (filteredListings.isEmpty) {
                     return const EmptyStateWidget(
                       message: 'No active requests',
@@ -140,7 +130,7 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
                   }
 
                   return ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 0),
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
                     itemCount: filteredListings.length,
                     separatorBuilder: (context, index) => const SizedBox(height: 20),
                     itemBuilder: (context, index) {
@@ -150,7 +140,15 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
                   );
                 },
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (err, stack) => Center(child: Text('Error: $err')),
+                error: (err, stack) => const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'Could not load requests. Check your connection and try again.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
               ),
             ),
           ],
@@ -165,36 +163,31 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
   }
 }
 
-class _FilterPill extends StatelessWidget {
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  const _FilterPill({required this.label, required this.isSelected, required this.onTap});
+/// The signed-in user's Google photo, or their initial.
+class _MyAvatar extends ConsumerWidget {
+  const _MyAvatar();
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFEF2D2D) : Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: isSelected ? [
-            BoxShadow(
-              color: const Color(0xFFEF2D2D).withValues(alpha: 0.3),
-              blurRadius: 8,
-              offset: const Offset(0, 4),
-            )
-          ] : [],
-        ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(authServiceProvider).currentUser;
+    final photoUrl = user?.photoURL;
+    final name = (user?.displayName?.trim().isNotEmpty ?? false)
+        ? user!.displayName!.trim()
+        : (user?.email ?? '');
+    final initial = name.isEmpty ? '?' : name.substring(0, 1).toUpperCase();
+    return Semantics(
+      label: 'Profile',
+      button: true,
+      child: CircleAvatar(
+        backgroundColor: const Color(0xFFEF2D2D).withValues(alpha: 0.15),
+        foregroundImage: photoUrl != null && photoUrl.isNotEmpty
+            ? NetworkImage(photoUrl)
+            : null,
         child: Text(
-          label,
-          style: TextStyle(
-            color: isSelected ? Colors.white : Colors.black87,
-            fontWeight: FontWeight.w600,
-            fontSize: 13,
+          initial,
+          style: const TextStyle(
+            color: Color(0xFFEF2D2D),
+            fontWeight: FontWeight.bold,
           ),
         ),
       ),
@@ -207,22 +200,31 @@ class _ListingCard extends StatelessWidget {
 
   const _ListingCard({required this.listing});
 
+  /// "5m ago", "3h ago", "2d ago", or '' if the date is unknown.
+  static String _timeAgo(DateTime date) {
+    if (date.year < 2000) return '';
+    final diff = DateTime.now().difference(date);
+    if (diff.inMinutes < 1) return 'just now';
+    if (diff.inHours < 1) return '${diff.inMinutes}m ago';
+    if (diff.inDays < 1) return '${diff.inHours}h ago';
+    return '${diff.inDays}d ago';
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Generate a placeholder gradient based on title hash for visual variety
-    final gradientColors = [
-      const Color(0xFF2C3E50),
-      const Color(0xFF000000),
-    ];
+    final postedAgo = _timeAgo(listing.createdAt);
+    final postedBy = postedAgo.isEmpty
+        ? 'Posted by ${listing.ownerDisplayName}'
+        : 'Posted by ${listing.ownerDisplayName} · $postedAgo';
 
     return Container(
-      height: 220,
+      constraints: const BoxConstraints(minHeight: 200),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: LinearGradient(
+        gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: gradientColors,
+          colors: [Color(0xFF2C3E50), Color(0xFF000000)],
         ),
         boxShadow: [
           BoxShadow(
@@ -232,107 +234,120 @@ class _ListingCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Stack(
-        children: [
-          // Background Image (if any) or Gradient
-          // For now, we use gradient. If we had images:
-          // Positioned.fill(child: Image.network(imageUrl, fit: BoxFit.cover)),
-          
-          // Report / block menu
-          Positioned(
-            top: 4,
-            right: 4,
-            child: ContentActionsMenu(
-              targetType: ReportTargetType.listing,
-              targetId: listing.id,
-              ownerId: listing.ownerId,
-              iconColor: Colors.white,
-              reportTitle: 'Report listing',
-            ),
-          ),
-
-          // Badge
-          Positioned(
-            top: 16,
-            left: 20,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                listing.category == ListingCategory.other
-                    ? 'ESSENTIALS'
-                    : listing.category.name.toUpperCase(),
-                style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-
-          // Content
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                // Title
-                Text(
-                  listing.title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(24),
+          onTap: () => context.push('/lending/details', extra: listing),
+          child: Stack(
+            children: [
+              // Report / block menu
+              Positioned(
+                top: 4,
+                right: 4,
+                child: ContentActionsMenu(
+                  targetType: ReportTargetType.listing,
+                  targetId: listing.id,
+                  ownerId: listing.ownerId,
+                  iconColor: Colors.white,
+                  reportTitle: 'Report listing',
                 ),
-                const SizedBox(height: 4),
-                // Subtitle/Location
-                Text(
-                  listing.locationArea,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.7),
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                
-                // Footer: Distance + Button
-                Row(
+              ),
+
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.near_me, color: Colors.white70, size: 16),
-                    const SizedBox(width: 4),
-                    const Text(
-                      '200m away', // Placeholder distance
-                      style: TextStyle(color: Colors.white70, fontSize: 13),
+                    // Badge
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        listing.category == ListingCategory.other
+                            ? 'ESSENTIALS'
+                            : listing.category.name.toUpperCase(),
+                        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                      ),
                     ),
-                    const Spacer(),
-                    
-                    // Accept Button
-                    ElevatedButton(
-                      onPressed: () {
-                        context.push('/lending/details', extra: listing);
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFEF2D2D),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
+                    const SizedBox(height: 40),
+
+                    // Title
+                    Text(
+                      listing.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    if (listing.locationArea.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(Icons.location_on_outlined, color: Colors.white70, size: 16),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              listing.locationArea,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.7),
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+
+                    // Footer: who posted it + open details
+                    Row(
+                      children: [
+                        const Icon(Icons.person_outline, color: Colors.white70, size: 16),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            postedBy,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white70, fontSize: 13),
+                          ),
                         ),
-                        elevation: 0,
-                      ),
-                      child: const Text(
-                        'Accept',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEF2D2D),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'View',
+                                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                              ),
+                              SizedBox(width: 4),
+                              Icon(Icons.chevron_right, color: Colors.white, size: 18),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

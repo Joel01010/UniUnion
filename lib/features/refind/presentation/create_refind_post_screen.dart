@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../data/repositories/refind_repository.dart';
 import '../domain/entities/lost_found_post.dart';
 import '../../auth/presentation/providers/auth_provider.dart';
+import '../../chat/domain/poster_name.dart';
 import '../../../core/services/location_service.dart';
 
 class CreateLostFoundScreen extends ConsumerStatefulWidget {
@@ -27,6 +28,7 @@ class _CreateLostFoundScreenState extends ConsumerState<CreateLostFoundScreen> {
   final TextEditingController _tagsController = TextEditingController();
   
   String? _imagePath;
+  ItemCategory _category = ItemCategory.other; // from the AI draft, if any
   bool _isLoading = false;
   double? _uploadProgress; // 0..1 while a photo uploads
   bool _isLoadingLocation = false;
@@ -50,6 +52,9 @@ class _CreateLostFoundScreenState extends ConsumerState<CreateLostFoundScreen> {
         final tags = draft['tags'] as List<String>?;
         if (tags != null) {
           _tagsController.text = tags.join(', ');
+        }
+        if (draft['category'] is ItemCategory) {
+          _category = draft['category'] as ItemCategory;
         }
         if (draft['location'] != null) {
           _locationController.text = draft['location'];
@@ -119,10 +124,11 @@ class _CreateLostFoundScreenState extends ConsumerState<CreateLostFoundScreen> {
       final post = LostFoundPost(
         id: repo.newPostId(),
         authorId: user.uid,
+        authorName: posterNameForNewPost(user.displayName),
         type: _type,
         title: _titleController.text.trim(),
         description: _descController.text.trim(),
-        category: ItemCategory.other,
+        category: _category,
         tags: _tagsController.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList(),
         locationText: _locationController.text.trim(),
         geo: _latitude != null && _longitude != null 

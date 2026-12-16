@@ -6,8 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../domain/entities/lost_found_post.dart';
 
-const bool useMockData = false;
-
 /// Matches the size limit in firebase/storage.rules.
 const int maxPostImageBytes = 5 * 1024 * 1024;
 
@@ -23,10 +21,10 @@ class ReFindUploadException implements Exception {
 }
 
 class ReFindRepository {
-  final FirebaseFirestore? _firestore;
-  final FirebaseStorage? _storage;
+  final FirebaseFirestore _firestore;
+  final FirebaseStorage _storage;
 
-  ReFindRepository(this._firestore, [this._storage]);
+  ReFindRepository(this._firestore, this._storage);
 
   static const String _collection = 'lost_found_posts';
   static const String _storageRoot = 'lost_found';
@@ -34,13 +32,11 @@ class ReFindRepository {
   /// A fresh post id. Generate it before uploading so the Storage folder
   /// (`lost_found/{uid}/{postId}/`) and the Firestore doc id match.
   String newPostId() {
-    if (useMockData) return const Uuid().v4();
-    return _firestore!.collection(_collection).doc().id;
+    return _firestore.collection(_collection).doc().id;
   }
 
   Future<void> createPost(LostFoundPost post) async {
-    if (useMockData) return;
-    final docRef = _firestore!.collection(_collection).doc(post.id.isEmpty ? null : post.id);
+    final docRef = _firestore.collection(_collection).doc(post.id.isEmpty ? null : post.id);
     await docRef.set(post.toMap());
   }
 
@@ -59,11 +55,6 @@ class ReFindRepository {
     if (post.id.isEmpty) {
       throw ArgumentError('post.id must be set before uploading images');
     }
-    if (useMockData) {
-      onProgress?.call(1);
-      return;
-    }
-
     final uploaded = <Reference>[];
     final urls = <String>[];
     try {
@@ -115,7 +106,7 @@ class ReFindRepository {
     };
     final fileExt = contentType == 'image/jpeg' ? 'jpg' : ext;
 
-    final ref = _storage!
+    final ref = _storage
         .ref()
         .child('$_storageRoot/$uid/$postId/${const Uuid().v4()}.$fileExt');
     final task = ref.putFile(file, SettableMetadata(contentType: contentType));
@@ -155,10 +146,7 @@ class ReFindRepository {
   }
 
   Stream<List<LostFoundPost>> getPosts() {
-    if (useMockData) {
-      return Stream.value(_getMockPosts());
-    }
-    return _firestore!.collection(_collection)
+    return _firestore.collection(_collection)
         .orderBy('createdAt', descending: true)
         .snapshots()
         .map((snapshot) {
@@ -166,23 +154,23 @@ class ReFindRepository {
     });
   }
   
-  Future<void> resolvePost(String id) async {
-    if (useMockData) return;
-    await _firestore!.collection(_collection).doc(id).update({
-      'status': PostStatus.resolved.name,
+  /// Marks a post resolved (item returned) or open again. Owner only,
+  /// enforced by firestore.rules.
+  Future<void> setStatus(String id, PostStatus status) async {
+    await _firestore.collection(_collection).doc(id).update({
+      'status': status.name,
     });
   }
 
   /// Deletes the post's photos from Storage, then the Firestore doc.
   /// Missing files are ignored.
   Future<void> deletePost(LostFoundPost post) async {
-    if (useMockData) return;
     await _deletePostImages(post);
-    await _firestore!.collection(_collection).doc(post.id).delete();
+    await _firestore.collection(_collection).doc(post.id).delete();
   }
 
   Future<void> _deletePostImages(LostFoundPost post) async {
-    final storage = _storage!;
+    final storage = _storage;
     final refs = <String, Reference>{};
 
     // Files named in the post (only real download URLs; old posts may hold
@@ -229,58 +217,10 @@ class ReFindRepository {
       } catch (_) {}
     }
   }
-
-  List<LostFoundPost> _getMockPosts() {
-    final now = DateTime.now();
-    return [
-      LostFoundPost(
-        id: 'lf1',
-        authorId: 'user1',
-        type: PostType.lost,
-        title: 'Lost Blue Umbrella',
-        description: 'Left it in A301 after morning class.',
-        category: ItemCategory.accessories,
-        tags: ['umbrella', 'blue', 'A block'],
-        locationText: 'A Block, 3rd Floor',
-        status: PostStatus.open,
-        dateTime: now.subtract(const Duration(hours: 3)),
-        createdAt: now.subtract(const Duration(hours: 3)),
-      ),
-      LostFoundPost(
-        id: 'lf2',
-        authorId: 'user2',
-        type: PostType.found,
-        title: 'Found Student ID Card',
-        description: 'Found near Main Canteen. Name: Rahul Sharma',
-        category: ItemCategory.idCards,
-        tags: ['id card', 'student'],
-        locationText: 'Main Canteen',
-        status: PostStatus.open,
-        dateTime: now.subtract(const Duration(hours: 1)),
-        createdAt: now.subtract(const Duration(hours: 1)),
-      ),
-      LostFoundPost(
-        id: 'lf3',
-        authorId: 'user3',
-        type: PostType.lost,
-        title: 'Lost AirPods Pro Case',
-        description: 'White case, might be in Library or B Block.',
-        category: ItemCategory.electronics,
-        tags: ['airpods', 'electronics', 'apple'],
-        locationText: 'Library / B Block',
-        status: PostStatus.open,
-        dateTime: now.subtract(const Duration(minutes: 30)),
-        createdAt: now.subtract(const Duration(minutes: 30)),
-      ),
-    ];
-  }
 }
 
 final reFindRepositoryProvider = Provider<ReFindRepository>((ref) {
-  return ReFindRepository(
-    useMockData ? null : FirebaseFirestore.instance,
-    useMockData ? null : FirebaseStorage.instance,
-  );
+  return ReFindRepository(FirebaseFirestore.instance, FirebaseStorage.instance);
 });
 
 final reFindFeedProvider = StreamProvider<List<LostFoundPost>>((ref) {

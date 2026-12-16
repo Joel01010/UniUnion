@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../data/repositories/lending_repository.dart';
 import '../domain/entities/listing.dart';
 import '../../auth/presentation/providers/auth_provider.dart';
+import '../../chat/domain/poster_name.dart';
 
 class CreateListingScreen extends ConsumerStatefulWidget {
   const CreateListingScreen({super.key});
@@ -22,7 +23,7 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
   // Controllers
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _descController = TextEditingController(); // "Optional Note"
-  final TextEditingController _locationController = TextEditingController()..text = 'Main Library, Level 2';
+  final TextEditingController _locationController = TextEditingController();
   
   bool _isLoading = false;
 
@@ -35,8 +36,19 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
   }
 
   Future<void> _submit() async {
-    if (_titleController.text.isEmpty) return; // Basic validation
-    
+    if (_titleController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter the item you need.')),
+      );
+      return;
+    }
+    if (_locationController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter where you can pick it up.')),
+      );
+      return;
+    }
+
     final user = ref.read(authServiceProvider).currentUser;
     if (user == null) return;
 
@@ -49,6 +61,7 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
       final listing = Listing(
         id: const Uuid().v4(),
         ownerId: user.uid,
+        ownerName: posterNameForNewPost(user.displayName),
         type: _type,
         title: _titleController.text.trim(),
         description: fullDescription.trim(),
@@ -67,10 +80,12 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
           const SnackBar(content: Text('Request posted successfully!')),
         );
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
+          const SnackBar(
+            content: Text("Couldn't post your request. Check your connection and try again."),
+          ),
         );
       }
     } finally {
@@ -171,7 +186,6 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
                   _timeChip('1h'),
                   _timeChip('2h'),
                   _timeChip('1d'),
-                  _timeChip('Custom'),
                 ],
               ),
 
@@ -199,44 +213,26 @@ class _CreateListingScreenState extends ConsumerState<CreateListingScreen> {
 
               const SizedBox(height: 32),
 
-              /// LOCATION CARD
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.location_on, color: Color(0xFFEF2D2D)),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Pickup near', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                          Text(
-                            _locationController.text.isEmpty ? 'Select Location' : _locationController.text,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
-                    ),
-                    InkWell(
-                      onTap: () {
-                        // Keep simple for redesign demo
-                        _locationController.text = "Library";
-                        setState((){});
-                      },
-                      child: const Text(
-                        'Change',
-                        style: TextStyle(
-                          color: Color(0xFFEF2D2D),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    )
-                  ],
+              /// PICKUP LOCATION
+              const Text(
+                'Pickup near',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _locationController,
+                textCapitalization: TextCapitalization.sentences,
+                maxLength: 100,
+                decoration: InputDecoration(
+                  hintText: 'e.g. Main Library, Level 2',
+                  filled: true,
+                  fillColor: Colors.white,
+                  counterText: '',
+                  prefixIcon: const Icon(Icons.location_on, color: Color(0xFFEF2D2D)),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
                 ),
               ),
 

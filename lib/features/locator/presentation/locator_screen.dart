@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../data/repositories/locator_repository.dart';
 import '../domain/entities/class_post.dart';
 import '../../../../core/presentation/widgets/empty_state_widget.dart';
+import '../../auth/presentation/providers/auth_provider.dart';
 import '../../moderation/domain/report_target_type.dart';
 import '../../moderation/presentation/providers/moderation_providers.dart';
 import '../../moderation/presentation/widgets/content_actions_menu.dart';
@@ -48,7 +49,15 @@ class LocatorScreen extends ConsumerWidget {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) => Center(child: Text('Error: $err')),
+        error: (err, stack) => const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Could not load rooms. Check your connection and try again.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => context.push('/locator/create'),
@@ -74,13 +83,38 @@ class LocatorScreen extends ConsumerWidget {
   }
 }
 
-class _ClassPostCard extends ConsumerWidget {
+class _ClassPostCard extends ConsumerStatefulWidget {
   final ClassPost post;
 
   const _ClassPostCard({required this.post});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ClassPostCard> createState() => _ClassPostCardState();
+}
+
+class _ClassPostCardState extends ConsumerState<_ClassPostCard> {
+  /// Set once this user has confirmed the room, so one tap counts once.
+  bool _confirmed = false;
+
+  Future<void> _confirm() async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _confirmed = true);
+    try {
+      await ref.read(locatorRepositoryProvider).confirmEmpty(widget.post.id);
+      messenger.showSnackBar(const SnackBar(content: Text('Thanks for verifying!')));
+    } catch (_) {
+      if (mounted) setState(() => _confirmed = false);
+      messenger.showSnackBar(const SnackBar(
+        content: Text('Could not save. Check your connection and try again.'),
+      ));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final post = widget.post;
+    final myUid = ref.watch(authServiceProvider).currentUser?.uid;
+    final isMine = myUid != null && myUid == post.authorId;
     final timeFormatter = DateFormat.jm();
     final remaining = post.expiresAt.difference(DateTime.now());
     final remainingMinutes = remaining.inMinutes;
@@ -146,15 +180,18 @@ class _ClassPostCard extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Spotted: ${timeFormatter.format(post.spottedAt)}',
-                  style: Theme.of(context).textTheme.bodySmall,
+                Expanded(
+                  child: Text(
+                    'Spotted by ${isMine ? 'you' : post.authorDisplayName} at ${timeFormatter.format(post.spottedAt)}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
+                const SizedBox(width: 8),
                 ElevatedButton.icon(
-                  onPressed: () {
-                    ref.read(locatorRepositoryProvider).confirmEmpty(post.id);
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Thanks for verifying!')));
-                  },
+                  // Only other students can confirm, once each per visit.
+                  onPressed: isMine || _confirmed ? null : _confirm,
                   icon: const Icon(Icons.check_circle_outline, size: 16),
                   label: Text(
                     post.confirmationsCount > 0
