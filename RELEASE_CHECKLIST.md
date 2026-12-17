@@ -3,6 +3,26 @@
 Steps the app owner does by hand before and during the first Play Store
 release. Code changes are already in the repository.
 
+## Already done (17 Dec 2026)
+
+- Checked on Flutter 3.50.3: `flutter analyze` shows only the `material.dart`
+  deprecation notices, the 51 app tests pass, and the 170 Firestore and Storage
+  rules tests pass on the emulators.
+- `android/app/build.gradle.kts`: the Kotlin JVM target moved to
+  `kotlin { compilerOptions }`, since Kotlin 2.2 rejects `kotlinOptions`.
+- App icon: the Flutter logo is replaced with a UniUnion icon, including an
+  Android adaptive icon (`tool/store_assets/make_icons.py`).
+- Fixed the cut-off "AI Scan" button on ReFind and an error in debug builds when
+  two tabs' add buttons shared a hero tag.
+- Store assets and every Play Console answer are in `store/play/`
+  (see `store/play/LISTING.md`): icon, feature graphic, 6 screenshots.
+- A GitHub Actions workflow that builds a release App Bundle to check the
+  Android build is ready but not in the repo, because this access can't add
+  workflow files. To use it, save it as `.github/workflows/android-build.yml`.
+  The bundle it builds is signed with a debug key and is not for upload.
+- Not done: no release build was made or run on a phone yet, because the Android
+  SDK could not be downloaded in the environment that did this work.
+
 ## 1. Firebase setup for the new app ID (`com.uniunion`)
 
 The Android build fails until this is done ("No matching client found for
@@ -62,8 +82,8 @@ package name 'com.uniunion'").
 ## 5. Build and test
 
 - [ ] Raise the build number in `pubspec.yaml` (`version: 1.0.0+N`) for every upload.
-- [ ] Check `targetSdk` (from your Flutter version) against Play's current
-      target API level requirement.
+- [ ] Build with Flutter 3.50 or newer: it sets `targetSdk` 36, which Play
+      requires for new apps and updates since 31 August 2026.
 - [ ] `flutter build appbundle --release` → `build/app/outputs/bundle/release/app-release.aab`.
 - [ ] Test the release build on a real device: sign-in, posting with a photo,
       chat, report/block, account deletion.
@@ -75,10 +95,9 @@ package name 'com.uniunion'").
 
 - [ ] Closed test with at least 12 testers for 14 days (required for personal
       developer accounts created after November 2023).
-- [ ] Store listing: 512×512 icon, 1024×500 feature graphic, phone screenshots,
-      description that states the app is not affiliated with VIT.
-- [ ] Privacy policy URL, Data safety form (name, email, photo, location, photos,
-      messages), content rating, target audience (18+), financial features
-      declaration ("none"), ads declaration ("no ads").
+- [ ] Store listing: upload the files in `store/play/` and paste the text from
+      `store/play/LISTING.md` (it states the app is not affiliated with VIT).
+- [ ] Privacy policy URL, Data safety form, content rating, target audience (18+),
+      financial features ("none"), ads ("no ads"): answers in `store/play/LISTING.md`.
 - [ ] App access: give reviewers the demo account's email and password.
 - [ ] Production: staged rollout (10% → 50% → 100%) while watching Play vitals.
