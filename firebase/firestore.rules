@@ -56,6 +56,12 @@ service cloud.firestore {
       return value is string && value.size() > 0 && value.size() <= maxLen;
     }
 
+    // Display name of a post's author (ownerName / authorName). Optional;
+    // the app falls back to 'Student'.
+    function isValidPosterName(n) {
+      return n is string && n.size() <= 100;
+    }
+
     // Keys an update changes.
     function changedKeys() {
       return request.resource.data.diff(resource.data).affectedKeys();
@@ -137,6 +143,8 @@ service cloud.firestore {
       // (no cash lending).
       allow create: if isVerifiedUser()
                     && hasValidOwnerId()
+                    && (!('ownerName' in request.resource.data)
+                        || isValidPosterName(request.resource.data.ownerName))
                     && request.resource.data.status == 'active'
                     && isNonEmptyString(request.resource.data.title, 200)
                     && request.resource.data.type == 'item'
@@ -163,7 +171,9 @@ service cloud.firestore {
 
       // Create with own authorId
       allow create: if isVerifiedUser()
-                    && hasValidAuthorId();
+                    && hasValidAuthorId()
+                    && (!('authorName' in request.resource.data)
+                        || isValidPosterName(request.resource.data.authorName));
 
       // Owner can update (but not hand the post to someone else); anyone
       // else may only add 1 to confirmationsCount and/or reportsCount.
@@ -198,6 +208,8 @@ service cloud.firestore {
       // Create with own authorId, open status, a title and a valid type
       allow create: if isVerifiedUser()
                     && hasValidAuthorId()
+                    && (!('authorName' in request.resource.data)
+                        || isValidPosterName(request.resource.data.authorName))
                     && request.resource.data.status == 'open'
                     && isNonEmptyString(request.resource.data.title, 200)
                     && request.resource.data.type in ['lost', 'found'];

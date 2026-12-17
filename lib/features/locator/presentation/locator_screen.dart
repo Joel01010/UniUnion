@@ -9,6 +9,7 @@ import '../../auth/presentation/providers/auth_provider.dart';
 import '../../moderation/domain/report_target_type.dart';
 import '../../moderation/presentation/providers/moderation_providers.dart';
 import '../../moderation/presentation/widgets/content_actions_menu.dart';
+import 'package:vit_chennai_student_utility/features/auth/presentation/require_verified_email.dart';
 
 class LocatorScreen extends ConsumerWidget {
   const LocatorScreen({super.key});
@@ -97,6 +98,7 @@ class _ClassPostCardState extends ConsumerState<_ClassPostCard> {
   bool _confirmed = false;
 
   Future<void> _confirm() async {
+    if (!ensureEmailVerified(context, ref, action: 'confirm rooms')) return;
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _confirmed = true);
     try {

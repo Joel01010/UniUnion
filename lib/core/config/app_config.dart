@@ -9,7 +9,11 @@ class AppConfig {
 
   /// Demo account for Google Play reviewers (Play Console > App content >
   /// App access). Create it in Firebase Console > Authentication with
-  /// email/password. Firestore rules allow this exact address too.
+  /// email/password RIGHT AWAY: until it exists, anyone could sign up with
+  /// this address in the app. Firestore and Storage rules allow this exact
+  /// address too, and exempt it from email verification (it has no inbox).
+  /// If you change it, change it in firebase/firestore.rules and
+  /// firebase/storage.rules (`isReviewer()`) as well.
   // TODO: replace with the reviewer address you actually create.
   static const String reviewerDemoEmail = 'play-reviewer@uniunion.app';
 

@@ -39,6 +39,18 @@ package name 'com.uniunion'").
       requests pass.
 - [ ] Create the Play reviewer account in Authentication (email/password) with the
       address in `lib/core/config/app_config.dart` (`reviewerDemoEmail`).
+- [ ] Do the step above RIGHT AWAY, before the rules are deployed or the app is
+      shared: the rules exempt that address from email verification, so until
+      the account exists anyone could sign up with it in the app and post
+      unverified. Alternatively change `reviewerDemoEmail` to an inbox you
+      control, and change `isReviewer()` in `firebase/firestore.rules` and
+      `firebase/storage.rules` to match.
+- [ ] Authentication → Sign-in method: enable **Email/Password** (and Google).
+- [ ] Authentication → Templates → Email address verification: set the app name
+      to "UniUnion" (Project settings → Public-facing name) and edit the sender
+      name, subject and message so students recognise the email.
+- [ ] Run the rules tests before deploying: `cd firebase/tests && npm ci && npm test`
+      (see `firebase/tests/README.md`).
 
 ## 4. Placeholders in `lib/core/config/app_config.dart`
 
@@ -55,6 +67,9 @@ package name 'com.uniunion'").
 - [ ] `flutter build appbundle --release` → `build/app/outputs/bundle/release/app-release.aab`.
 - [ ] Test the release build on a real device: sign-in, posting with a photo,
       chat, report/block, account deletion.
+- [ ] Test email verification: sign up with a new @vitstudent.ac.in address, check
+      the email arrives (and not in spam), that posting/chat/report are blocked
+      before clicking the link, and work after "I've verified".
 
 ## 6. Play Console
 

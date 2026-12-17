@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../auth/presentation/providers/email_verification_provider.dart';
+import '../../../auth/presentation/require_verified_email.dart';
 import '../../domain/report_target_type.dart';
 import '../providers/moderation_providers.dart';
 import 'report_dialog.dart';
 
-String _friendlyError(Object e) {
+String _friendlyError(Object e, {bool isVerified = true}) {
   final text = e.toString();
   if (text.contains('permission-denied')) {
-    return 'You do not have permission to do that.';
+    return permissionDeniedMessage(
+        isVerified: isVerified,
+        fallback: 'You do not have permission to do that.');
   }
   if (text.contains('unavailable') || text.contains('network')) {
     return 'No connection. Please try again.';
@@ -29,8 +33,11 @@ Future<void> reportContentFlow(
   required String targetOwnerId,
   String title = 'Report content',
 }) async {
+  // Reports need a verified email (Firestore rules).
+  if (!ensureEmailVerified(context, ref, action: 'report content')) return;
   final repo = ref.read(moderationRepositoryProvider);
   final messenger = ScaffoldMessenger.of(context);
+  final isVerified = ref.read(isEmailVerifiedProvider);
 
   final reason = await showReportDialog(context, title: title);
   if (reason == null) return;
@@ -49,7 +56,7 @@ Future<void> reportContentFlow(
     );
   } catch (e) {
     messenger.showSnackBar(
-      SnackBar(content: Text('Could not send report. ${_friendlyError(e)}')),
+      SnackBar(content: Text('Could not send report. ${_friendlyError(e, isVerified: isVerified)}')),
     );
   }
 }
@@ -60,8 +67,11 @@ Future<bool> confirmAndBlockUser(
   WidgetRef ref,
   String uid,
 ) async {
+  // Blocking needs a verified email (Firestore rules). Unblocking does not.
+  if (!ensureEmailVerified(context, ref, action: 'block users')) return false;
   final repo = ref.read(moderationRepositoryProvider);
   final messenger = ScaffoldMessenger.of(context);
+  final isVerified = ref.read(isEmailVerifiedProvider);
 
   final confirmed = await showDialog<bool>(
     context: context,
@@ -104,7 +114,7 @@ Future<bool> confirmAndBlockUser(
     return true;
   } catch (e) {
     messenger.showSnackBar(
-      SnackBar(content: Text('Could not block user. ${_friendlyError(e)}')),
+      SnackBar(content: Text('Could not block user. ${_friendlyError(e, isVerified: isVerified)}')),
     );
     return false;
   }

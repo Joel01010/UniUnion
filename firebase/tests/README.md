@@ -16,7 +16,7 @@ npm test
 
 ```sh
 npx firebase emulators:exec --config ../../firebase.json --only firestore,storage \
-  --project demo-uniunion "node test_chat.mjs && node test.mjs && node test_storage.mjs"
+  --project demo-uniunion "node test_chat.mjs && node test.mjs && node test_names.mjs && node test_storage.mjs"
 ```
 
 It uses the repo-root `firebase.json` (the same one used to deploy the rules),
@@ -27,6 +27,8 @@ Each script prints `ok`/`FAIL` per case and ends with `ALL PASSED` or
 - `test.mjs`: users, block list, reports, listings, lost & found, empty
   classes, account deletion, email verification.
 - `test_chat.mjs`: chat rooms and messages, blocking, email verification.
+- `test_names.mjs`: poster names on posts (`ownerName`, `authorName`) and in
+  chat rooms; closing and reopening posts.
 - `test_storage.mjs`: lost & found photo uploads, email verification.
 
 Run them after every rules change, before `firebase deploy --only firestore:rules,storage`.

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vit_chennai_student_utility/core/auth/verification_redirect.dart';
 import 'providers/email_verification_provider.dart';
 
-/// Route of the "verify your email" screen.
-const String verifyEmailRoute = '/verify-email';
+export 'package:vit_chennai_student_utility/core/auth/verification_redirect.dart'
+    show verifyEmailRoute;
 
 /// Returns true if the signed-in user's email is verified (or does not need
 /// to be; see `isUserEmailVerified`). Otherwise shows a SnackBar with a

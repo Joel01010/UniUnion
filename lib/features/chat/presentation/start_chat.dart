@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../auth/presentation/providers/auth_provider.dart';
+import '../../auth/presentation/providers/email_verification_provider.dart';
+import '../../auth/presentation/require_verified_email.dart';
 import '../../moderation/presentation/providers/moderation_providers.dart';
 import '../data/repositories/chat_repository.dart';
 
@@ -39,6 +41,9 @@ Future<void> openChatWithOwner(
         content: Text('You blocked this user. Unblock them to send a message.')));
     return;
   }
+  // Starting a chat writes a room; the rules require a verified email.
+  if (!ensureEmailVerified(context, ref, action: 'send messages')) return;
+  final isVerified = ref.read(isEmailVerifiedProvider);
 
   try {
     final room = await ref.read(chatRepositoryProvider).getOrCreateRoom(
@@ -54,7 +59,9 @@ Future<void> openChatWithOwner(
   } on FirebaseException catch (e) {
     messenger.showSnackBar(SnackBar(
       content: Text(e.code == 'permission-denied'
-          ? 'You can\'t message this user about this post.'
+          ? permissionDeniedMessage(
+              isVerified: isVerified,
+              fallback: 'You can\'t message this user about this post.')
           : 'Could not open the chat. Check your connection and try again.'),
     ));
   } catch (_) {

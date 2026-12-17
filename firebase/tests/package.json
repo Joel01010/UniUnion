@@ -5,7 +5,7 @@
   "description": "Firestore and Storage security rules tests for UniUnion (run against the Firebase emulators).",
   "type": "module",
   "scripts": {
-    "test": "firebase emulators:exec --config ../../firebase.json --only firestore,storage --project demo-uniunion \"node test_chat.mjs && node test.mjs && node test_storage.mjs\""
+    "test": "firebase emulators:exec --config ../../firebase.json --only firestore,storage --project demo-uniunion \"node test_chat.mjs && node test.mjs && node test_names.mjs && node test_storage.mjs\""
   },
   "dependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",

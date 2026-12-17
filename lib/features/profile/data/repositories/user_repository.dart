@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../domain/entities/user_profile.dart';
 
-const bool useMockData = false;
 
 /// Reads and writes `users/{uid}` profile documents.
 ///
@@ -20,7 +19,6 @@ class UserRepository {
 
   /// Creates the profile doc on first sign-in, otherwise bumps `updatedAt`.
   Future<void> saveUser(UserProfile user) async {
-    if (useMockData) return;
     final docRef = _doc(user.uid);
     final snapshot = await docRef.get();
     if (!snapshot.exists) {
@@ -48,7 +46,6 @@ class UserRepository {
 
   /// Changes the display name in `users/{uid}`, creating the doc if missing.
   Future<void> updateDisplayName(User user, String displayName) async {
-    if (useMockData) return;
     final docRef = _doc(user.uid);
     final snapshot = await docRef.get();
     if (!snapshot.exists) {
@@ -70,7 +67,6 @@ class UserRepository {
   }
 
   Future<UserProfile?> getUser(String uid) async {
-    if (useMockData) return null;
     final doc = await _doc(uid).get();
     if (doc.exists && doc.data() != null) {
       return UserProfile.fromMap(doc.data()!);

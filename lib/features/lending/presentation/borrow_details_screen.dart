@@ -8,6 +8,7 @@ import '../../chat/domain/entities/chat_room.dart';
 import '../../chat/presentation/start_chat.dart';
 import '../../moderation/domain/report_target_type.dart';
 import '../../moderation/presentation/widgets/content_actions_menu.dart';
+import 'package:vit_chennai_student_utility/features/auth/presentation/require_verified_email.dart';
 
 class BorrowDetailsScreen extends ConsumerStatefulWidget {
   final Listing listing;
@@ -39,6 +40,7 @@ class _BorrowDetailsScreenState extends ConsumerState<BorrowDetailsScreen> {
   /// Owner only: close an active listing (item returned / no longer needed)
   /// or reopen a closed or paused one.
   Future<void> _toggleClosed() async {
+    if (!ensureEmailVerified(context, ref, action: 'update your listings')) return;
     final listing = widget.listing;
     final close = listing.status == ListingStatus.active;
     final messenger = ScaffoldMessenger.of(context);

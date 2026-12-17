@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/config/app_config.dart';
 import 'providers/auth_provider.dart';
+import 'providers/email_verification_provider.dart';
 import 'providers/terms_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -75,10 +76,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           _passwordController.text,
         );
       } else {
-        await auth.signUpWithEmailAndPassword(
-          _emailController.text.trim(),
-          _passwordController.text,
-        );
+        // Set before the account exists: the router redirects as soon as
+        // the auth state changes and then shows /verify-email once.
+        final verifyPrompt = ref.read(verifyEmailPromptProvider.notifier);
+        verifyPrompt.request();
+        try {
+          await auth.signUpWithEmailAndPassword(
+            _emailController.text.trim(),
+            _passwordController.text,
+          );
+        } catch (_) {
+          verifyPrompt.clear();
+          rethrow;
+        }
       }
     } catch (e) {
       if (mounted) {

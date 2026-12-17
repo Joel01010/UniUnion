@@ -10,6 +10,9 @@ import 'package:vit_chennai_student_utility/features/refind/presentation/refind_
 import 'package:vit_chennai_student_utility/features/profile/presentation/profile_screen.dart';
 import 'package:vit_chennai_student_utility/features/auth/presentation/login_screen.dart';
 import 'package:vit_chennai_student_utility/features/auth/presentation/onboarding_screen.dart';
+import 'package:vit_chennai_student_utility/features/auth/presentation/verify_email_screen.dart';
+import 'package:vit_chennai_student_utility/core/auth/verification_redirect.dart';
+import 'package:vit_chennai_student_utility/features/auth/presentation/providers/email_verification_provider.dart';
 import 'package:vit_chennai_student_utility/features/auth/presentation/providers/auth_provider.dart';
 import 'package:vit_chennai_student_utility/features/auth/data/repositories/mock_auth_repository.dart';
 import 'package:vit_chennai_student_utility/features/auth/presentation/providers/onboarding_provider.dart';
@@ -53,6 +56,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         return isLoggingIn ? null : '/login';
       }
 
+      // Shows /verify-email once after sign-up, and instead of create
+      // screens while the email is unverified. ref.read, not watch:
+      // rebuilding the router would reset navigation.
+      final verificationTarget = emailVerificationRedirect(
+        path: state.uri.path,
+        isVerified: ref.read(isEmailVerifiedProvider),
+        showPromptAfterSignUp: ref.read(verifyEmailPromptProvider),
+      );
+      if (verificationTarget != null) return verificationTarget;
+
       // If authenticated and trying to go to login or onboarding, go to lending
       if (isLoggingIn || isOnboarding) {
         return '/lending';
@@ -68,6 +81,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/login',
         builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: verifyEmailRoute,
+        builder: (context, state) => const VerifyEmailScreen(),
       ),
       GoRoute(
         path: '/blocked-users',

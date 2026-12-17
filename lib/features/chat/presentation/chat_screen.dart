@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vit_chennai_student_utility/features/auth/presentation/providers/auth_provider.dart';
+import 'package:vit_chennai_student_utility/features/auth/presentation/providers/email_verification_provider.dart';
+import 'package:vit_chennai_student_utility/features/auth/presentation/require_verified_email.dart';
 import '../../moderation/domain/report_target_type.dart';
 import '../../moderation/presentation/providers/moderation_providers.dart';
 import '../../moderation/presentation/widgets/content_actions_menu.dart';
@@ -46,6 +48,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (_nameChecked || room == null) return;
     final user = ref.read(authServiceProvider).currentUser;
     if (user == null || !room.participants.contains(user.uid)) return;
+    // Room updates need a verified email; try again on a later open.
+    if (!ref.read(isEmailVerifiedProvider)) return;
     _nameChecked = true;
     final myName = user.displayName?.trim() ?? '';
     final stored = room.participantNames[user.uid]?.trim() ?? '';
@@ -67,6 +71,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     final user = ref.read(authServiceProvider).currentUser;
     if (user == null) return;
+    // The rules reject messages from unverified accounts; keep the text.
+    if (!ensureEmailVerified(context, ref, action: 'send messages')) return;
+    final isVerified = ref.read(isEmailVerifiedProvider);
 
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _sending = true);
@@ -79,7 +86,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       final denied = e is FirebaseException && e.code == 'permission-denied';
       messenger.showSnackBar(SnackBar(
         content: Text(denied
-            ? 'You can\'t send messages in this conversation.'
+            ? permissionDeniedMessage(
+                isVerified: isVerified,
+                fallback: 'You can\'t send messages in this conversation.')
             : 'Message not sent. Check your connection and try again.'),
       ));
     } finally {

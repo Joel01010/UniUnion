@@ -6,6 +6,7 @@ import 'package:vit_chennai_student_utility/features/auth/presentation/providers
 import 'package:vit_chennai_student_utility/features/lending/domain/entities/listing.dart';
 import 'package:vit_chennai_student_utility/features/refind/data/repositories/refind_repository.dart';
 import 'package:vit_chennai_student_utility/features/refind/domain/entities/lost_found_post.dart';
+import 'package:vit_chennai_student_utility/features/auth/presentation/require_verified_email.dart';
 
 /// One of the signed-in user's posts, from `listings` or `lost_found_posts`.
 class _MyPost {
@@ -217,6 +218,7 @@ class _PostTileState extends ConsumerState<_PostTile> {
   }
 
   Future<void> _showLostFoundActions() async {
+    if (!ensureEmailVerified(context, ref, action: 'update your posts')) return;
     final post = widget.post;
     final resolved = post.status == PostStatus.resolved.name;
     final confirmed = await showModalBottomSheet<bool>(
