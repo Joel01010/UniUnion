@@ -126,6 +126,8 @@ class _ReFindScreenState extends ConsumerState<ReFindScreen> with SingleTickerPr
             label: const Text('AI Scan'),
             backgroundColor: Theme.of(context).primaryColor,
             foregroundColor: Colors.white,
+            // The theme makes FABs circles, which crops this wide one's label.
+            shape: const StadiumBorder(),
           ),
           const SizedBox(height: 16),
           FloatingActionButton(

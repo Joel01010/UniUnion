@@ -38,10 +38,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
     defaultConfig {
         applicationId = "com.uniunion"
         // You can update the following values to match your application needs.
@@ -85,6 +81,14 @@ android {
                 "proguard-rules.pro"
             )
         }
+    }
+}
+
+// Kotlin 2.2+ rejects the old `android { kotlinOptions { ... } }` block, so the
+// JVM target is set through the `kotlin { compilerOptions }` DSL instead.
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 

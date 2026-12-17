@@ -61,6 +61,8 @@ class LocatorScreen extends ConsumerWidget {
         ),
       ),
       floatingActionButton: FloatingActionButton(
+        // Each tab stays alive in the shell, so FAB hero tags must differ.
+        heroTag: 'locator_add',
         onPressed: () => context.push('/locator/create'),
         child: const Icon(Icons.add),
       ),

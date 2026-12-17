@@ -155,6 +155,8 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
         ),
       ),
       floatingActionButton: FloatingActionButton(
+        // Each tab stays alive in the shell, so FAB hero tags must differ.
+        heroTag: 'lending_add',
         onPressed: () => context.push('/lending/create'),
         backgroundColor: const Color(0xFFEF2D2D),
         child: const Icon(Icons.add, color: Colors.white),
